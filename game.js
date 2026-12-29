@@ -112,8 +112,10 @@ const lowerHazards = [
 
 const windGust = {
   period: 10,
-  activeDuration: 2.8,
-  strength: 74,
+  activeDuration: 3.8,
+  strength: 118,
+  schedule: [],
+  currentStrength: 118,
   zones: [
     { x: 172, y: 152, width: 170, height: 64, direction: 1 },
     { x: 720, y: 142, width: 156, height: 64, direction: -1 },
@@ -465,8 +467,30 @@ function drawDockConnections() {
 }
 
 function isWindGustActive() {
-  const cycle = state.elapsed % windGust.period;
-  return cycle >= 2 && cycle < 2 + windGust.activeDuration;
+  for (const gust of windGust.schedule) {
+    if (state.elapsed >= gust.start && state.elapsed < gust.start + gust.duration) {
+      windGust.currentStrength = gust.strength;
+      return true;
+    }
+  }
+  windGust.currentStrength = windGust.strength;
+  return false;
+}
+
+function getNextWindGustStart() {
+  const upcoming = windGust.schedule.find((gust) => gust.start > state.elapsed);
+  return upcoming ? upcoming.start : null;
+}
+
+function generateWindSchedule() {
+  windGust.schedule = [];
+  let start = 1.5 + Math.random() * 2;
+  while (start < 92) {
+    const duration = 2.2 + Math.random() * 3.6;
+    const strength = 118 + Math.random() * 72;
+    windGust.schedule.push({ start, duration, strength });
+    start += duration + 3.2 + Math.random() * 5.8;
+  }
 }
 
 function getPlayerLedge(player) {
@@ -500,7 +524,7 @@ function updateWindTokens(dt) {
         token.y <= candidate.y + candidate.height
       );
       if (zone) {
-        token.x += zone.direction * windGust.strength * dt;
+        token.x += zone.direction * windGust.currentStrength * dt;
       }
     }
 
@@ -916,8 +940,8 @@ function drawWindGusts() {
 
   windGust.zones.forEach((zone) => {
     ctx.save();
-    ctx.strokeStyle = "rgba(225, 248, 245, 0.68)";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(225, 248, 245, 0.82)";
+    ctx.lineWidth = 3;
     ctx.setLineDash([10, 8]);
     for (let y = zone.y - 8; y < zone.y + zone.height; y += 20) {
       ctx.beginPath();
@@ -1009,6 +1033,7 @@ function hasAny(keysPressed, keySet) {
 function setReady() {
   state.mode = GAME_STATE.READY;
   state.elapsed = 0;
+  generateWindSchedule();
   state.challengeRemaining = state.challengeDuration;
   state.sentryDetected = false;
   state.sentryOverlapCount = 0;
@@ -1400,13 +1425,14 @@ function render() {
   ctx.font = "14px monospace";
   ctx.fillText("A: Q/E  B: R/T  |  MOUSE DRAG", 16, 50);
   const gustActive = isWindGustActive();
-  const gustCycle = state.elapsed % windGust.period;
-  const nextGust = gustCycle < 2
-    ? Math.ceil(2 - gustCycle)
-    : Math.ceil(windGust.period - gustCycle + 2);
+  const nextGustStart = getNextWindGustStart();
   ctx.fillStyle = gustActive ? "#e6f7f3" : "#a8c8d0";
   ctx.fillText(
-    gustActive ? "GUST ACTIVE" : `NEXT GUST ${nextGust}s`,
+    gustActive
+      ? `HIGH GUST ${Math.round(windGust.currentStrength)}`
+      : nextGustStart === null
+        ? "WIND CALM"
+        : `NEXT GUST ${Math.max(0, nextGustStart - state.elapsed).toFixed(1)}s`,
     16,
     158
   );
