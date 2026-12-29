@@ -89,8 +89,8 @@ const prismStalks = [
 ];
 
 const prismAssemblies = [
-  { name: "Assembly A", angle: 0, previousAngle: 0, angularVelocity: 0, minAngle: -0.75, maxAngle: 0.75, tension: 0, snapped: false, recoveryTime: 0 },
-  { name: "Assembly B", angle: 0, previousAngle: 0, angularVelocity: 0, minAngle: -0.75, maxAngle: 0.75, tension: 0, snapped: false, recoveryTime: 0 },
+  { name: "Assembly A", angle: 0, previousAngle: 0, angularVelocity: 0, minAngle: -0.75, maxAngle: 0.75, tension: 0, snapped: false, recoveryTime: 0, precisionLock: false },
+  { name: "Assembly B", angle: 0, previousAngle: 0, angularVelocity: 0, minAngle: -0.75, maxAngle: 0.75, tension: 0, snapped: false, recoveryTime: 0, precisionLock: false },
 ];
 
 const sentries = [
@@ -144,9 +144,9 @@ const exitBeacon = {
 };
 
 const periscopeTargets = [
-  { name: "AIM ONE", route: "upper", x: 820, y: 268, radius: 24, active: false, assembly: 0, requiredAngle: -0.48, tolerance: 0.12 },
-  { name: "AIM TWO", route: "lower", x: 190, y: 406, radius: 24, active: false, assembly: 1, requiredAngle: 0.48, tolerance: 0.12 },
-  { name: "JOIN BEAM", route: "upper", x: 548, y: 268, radius: 26, active: false, assembly: null, requiredA: -0.12, requiredB: 0.12, tolerance: 0.15 },
+  { name: "AIM ONE", route: "upper", x: 820, y: 268, radius: 24, active: false, assembly: 0, requiredAngle: -0.48, tolerance: 0.07 },
+  { name: "AIM TWO", route: "lower", x: 190, y: 406, radius: 24, active: false, assembly: 1, requiredAngle: 0.48, tolerance: 0.07 },
+  { name: "JOIN BEAM", route: "upper", x: 548, y: 268, radius: 26, active: false, assembly: null, requiredA: -0.12, requiredB: 0.12, tolerance: 0.08 },
 ];
 
 let selectedAssembly = 0;
@@ -431,6 +431,32 @@ function isPeriscopeTargetAligned(target) {
   );
 }
 
+function getAlignmentStatus() {
+  return periscopeTargets.map((target) => {
+    if (target.assembly !== null) {
+      const assembly = prismAssemblies[target.assembly];
+      const error = assembly.angle - target.requiredAngle;
+      return {
+        name: target.name,
+        assembly: target.assembly,
+        aligned: Math.abs(error) <= target.tolerance,
+        error,
+      };
+    }
+
+    const aError = prismAssemblies[0].angle - target.requiredA;
+    const bError = prismAssemblies[1].angle - target.requiredB;
+    return {
+      name: target.name,
+      assembly: null,
+      aligned:
+        Math.abs(aError) <= target.tolerance &&
+        Math.abs(bError) <= target.tolerance,
+      error: Math.max(Math.abs(aError), Math.abs(bError)),
+    };
+  });
+}
+
 function drawDockConnections() {
   const links = [
     [0, 1],
@@ -706,8 +732,17 @@ function updateCableTension(dt) {
 
     if (assembly.tension >= 100) {
       assembly.snapped = true;
-      assembly.recoveryTime = 2.5;
+      assembly.recoveryTime = 3.5;
       assembly.angle = 0;
+      assembly.precisionLock = false;
+      periscopeTargets.forEach((target) => {
+        if (
+          target.assembly === prismAssemblies.indexOf(assembly) ||
+          target.assembly === null
+        ) {
+          target.active = false;
+        }
+      });
     }
   });
 }
@@ -1058,6 +1093,7 @@ function setReady() {
     assembly.tension = 0;
     assembly.snapped = false;
     assembly.recoveryTime = 0;
+    assembly.precisionLock = false;
   });
   state.player.x = WORLD.width / 2;
   state.player.y = WORLD.height / 2;
@@ -1219,6 +1255,13 @@ function update(dt) {
       isPeriscopeTargetAligned(target)
     ) {
       target.active = true;
+      if (target.assembly !== null) {
+        prismAssemblies[target.assembly].precisionLock = true;
+      } else {
+        prismAssemblies.forEach((assembly) => {
+          assembly.precisionLock = true;
+        });
+      }
     }
   });
 
@@ -1465,6 +1508,17 @@ function render() {
       16,
       116 + index * 18
     );
+    const alignmentStatus =
+      getAlignmentStatus().find((status) => status.assembly === index) ||
+      getAlignmentStatus().find((status) => status.assembly === null);
+    if (alignmentStatus) {
+      ctx.fillStyle = alignmentStatus.aligned ? "#86e5bd" : "#b4dbe1";
+      ctx.fillText(
+        `  ERROR ${alignmentStatus.error.toFixed(3)} rad`,
+        16,
+        234 + index * 18
+      );
+    }
   });
   ctx.fillStyle = state.route === "upper" ? "#a5dce5" : "#e7b19d";
   ctx.fillText(`${state.route.toUpperCase()} ROUTE`, 16, 116);
