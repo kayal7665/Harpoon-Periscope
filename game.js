@@ -63,11 +63,17 @@ let state = {
 };
 
 const platforms = [
-  { x: 74, y: 384, width: 248, height: 22, type: "dock", posts: 4 },
-  { x: 382, y: 294, width: 176, height: 18, type: "ledge", posts: 2 },
-  { x: 646, y: 382, width: 238, height: 22, type: "dock", posts: 4 },
-  { x: 744, y: 208, width: 142, height: 18, type: "ledge", posts: 2 },
-  { x: 112, y: 168, width: 174, height: 18, type: "ledge", posts: 2 },
+  { x: 42, y: 420, width: 220, height: 24, type: "dock", posts: 5, name: "Tide Root" },
+  { x: 286, y: 368, width: 156, height: 18, type: "bridge", posts: 2, name: "Rib Bridge" },
+  { x: 462, y: 412, width: 208, height: 24, type: "dock", posts: 4, name: "Whale Spine" },
+  { x: 702, y: 360, width: 216, height: 22, type: "dock", posts: 5, name: "Leeward Pier" },
+  { x: 96, y: 286, width: 182, height: 18, type: "ledge", posts: 2, name: "North Shelf" },
+  { x: 316, y: 236, width: 126, height: 18, type: "danger", posts: 1, name: "Glass Edge" },
+  { x: 474, y: 282, width: 150, height: 18, type: "bridge", posts: 2, name: "Finway" },
+  { x: 652, y: 226, width: 118, height: 18, type: "danger", posts: 1, name: "Fang Ledge" },
+  { x: 784, y: 282, width: 132, height: 18, type: "ledge", posts: 2, name: "High Shelf" },
+  { x: 172, y: 152, width: 170, height: 18, type: "ledge", posts: 2, name: "Crown Ledge" },
+  { x: 720, y: 142, width: 156, height: 18, type: "ledge", posts: 2, name: "Cloud Crown" },
 ];
 
 const winches = [
@@ -108,18 +114,18 @@ const windGust = {
   activeDuration: 2.8,
   strength: 74,
   zones: [
-    { x: 112, y: 168, width: 174, height: 76, direction: 1 },
-    { x: 744, y: 208, width: 142, height: 72, direction: -1 },
+    { x: 172, y: 152, width: 170, height: 64, direction: 1 },
+    { x: 720, y: 142, width: 156, height: 64, direction: -1 },
   ],
 };
 
 const windTokens = [
-  { x: 132, y: 154, radius: 7, baseX: 132, ledgeIndex: 4, phase: 0.2, collected: false },
-  { x: 182, y: 154, radius: 7, baseX: 182, ledgeIndex: 4, phase: 1.1, collected: false },
-  { x: 228, y: 154, radius: 7, baseX: 228, ledgeIndex: 4, phase: 2.0, collected: false },
-  { x: 760, y: 194, radius: 7, baseX: 760, ledgeIndex: 3, phase: 0.8, collected: false },
-  { x: 812, y: 194, radius: 7, baseX: 812, ledgeIndex: 3, phase: 1.7, collected: false },
-  { x: 866, y: 194, radius: 7, baseX: 866, ledgeIndex: 3, phase: 2.6, collected: false },
+  { x: 192, y: 138, radius: 7, baseX: 192, ledgeIndex: 9, phase: 0.2, collected: false },
+  { x: 242, y: 138, radius: 7, baseX: 242, ledgeIndex: 9, phase: 1.1, collected: false },
+  { x: 292, y: 138, radius: 7, baseX: 292, ledgeIndex: 9, phase: 2.0, collected: false },
+  { x: 740, y: 128, radius: 7, baseX: 740, ledgeIndex: 10, phase: 0.8, collected: false },
+  { x: 792, y: 128, radius: 7, baseX: 792, ledgeIndex: 10, phase: 1.7, collected: false },
+  { x: 846, y: 128, radius: 7, baseX: 846, ledgeIndex: 10, phase: 2.6, collected: false },
 ];
 
 const fallingHazards = [
@@ -135,8 +141,8 @@ const exitBeacon = {
 };
 
 const dualTargets = [
-  { name: "UPPER TARGET", route: "upper", x: 700, y: 208, radius: 24, active: false },
-  { name: "LOWER TARGET", route: "lower", x: 190, y: 472, radius: 24, active: false },
+  { name: "UPPER TARGET", route: "upper", x: 820, y: 268, radius: 24, active: false },
+  { name: "LOWER TARGET", route: "lower", x: 190, y: 406, radius: 24, active: false },
 ];
 
 let selectedAssembly = 0;
@@ -187,6 +193,51 @@ function drawDistantIsland(x, y, width, height) {
   ctx.fill();
 }
 
+function drawSkyWhale() {
+  ctx.save();
+  ctx.translate(480, 64);
+  ctx.fillStyle = "rgba(84, 133, 148, 0.34)";
+  ctx.beginPath();
+  ctx.moveTo(-310, 42);
+  ctx.bezierCurveTo(-260, -12, -185, -42, -95, -18);
+  ctx.bezierCurveTo(-28, -58, 72, -62, 152, -28);
+  ctx.bezierCurveTo(224, -44, 294, -10, 330, 42);
+  ctx.bezierCurveTo(262, 76, 196, 90, 126, 78);
+  ctx.bezierCurveTo(46, 118, -54, 106, -116, 78);
+  ctx.bezierCurveTo(-208, 94, -286, 82, -310, 42);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(58, 106, 124, 0.28)";
+  ctx.beginPath();
+  ctx.moveTo(-92, 78);
+  ctx.quadraticCurveTo(-62, 126, -18, 146);
+  ctx.quadraticCurveTo(-38, 104, -10, 70);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(105, 76);
+  ctx.quadraticCurveTo(132, 122, 178, 136);
+  ctx.quadraticCurveTo(150, 98, 126, 62);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(202, 237, 238, 0.28)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-248, 48);
+  ctx.quadraticCurveTo(-180, 88, -92, 52);
+  ctx.quadraticCurveTo(12, 106, 118, 54);
+  ctx.quadraticCurveTo(208, 92, 280, 48);
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(216, 238, 232, 0.42)";
+  ctx.beginPath();
+  ctx.arc(-168, 16, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawPlatform(platform) {
   const bob = Math.sin(state.elapsed * 0.8 + platform.x * 0.01) * 2;
   const x = platform.x;
@@ -199,7 +250,14 @@ function drawPlatform(platform) {
   ctx.shadowBlur = 12;
   ctx.shadowOffsetY = 8;
   roundedRect(ctx, x, y, width, height, 5);
-  ctx.fillStyle = platform.type === "dock" ? "#8d6847" : "#7290a0";
+  ctx.fillStyle =
+    platform.type === "dock"
+      ? "#8d6847"
+      : platform.type === "bridge"
+        ? "#9a8060"
+        : platform.type === "danger"
+          ? "#756866"
+          : "#7290a0";
   ctx.fill();
   ctx.restore();
 
@@ -207,6 +265,18 @@ function drawPlatform(platform) {
   ctx.fillRect(x + 4, y + 3, width - 8, 4);
   ctx.fillStyle = "#d4b27e";
   ctx.fillRect(x + 8, y + 8, width - 16, 3);
+
+  if (platform.type === "danger") {
+    ctx.fillStyle = "#d86658";
+    for (let px = x + 12; px < x + width - 8; px += 24) {
+      ctx.beginPath();
+      ctx.moveTo(px - 7, y + height);
+      ctx.lineTo(px, y + height + 10);
+      ctx.lineTo(px + 7, y + height);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
 
   ctx.strokeStyle = "rgba(38, 48, 51, 0.7)";
   ctx.lineWidth = 2;
@@ -228,7 +298,7 @@ function drawPlatform(platform) {
     }
   }
 
-  if (platform.type === "ledge") {
+  if (platform.type === "ledge" || platform.type === "danger") {
     ctx.fillStyle = "#718d91";
     ctx.beginPath();
     ctx.moveTo(x + 18, y + height);
@@ -342,6 +412,41 @@ function drawWinchTether(winch) {
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+function drawDockConnections() {
+  const links = [
+    [0, 1],
+    [1, 2],
+    [2, 3],
+    [4, 5],
+    [5, 6],
+    [6, 7],
+    [7, 8],
+    [9, 4],
+    [8, 10],
+  ];
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(58, 80, 82, 0.78)";
+  ctx.lineWidth = 3;
+  ctx.setLineDash([7, 6]);
+  links.forEach(([firstIndex, secondIndex]) => {
+    const first = platforms[firstIndex];
+    const second = platforms[secondIndex];
+    const firstBob = Math.sin(state.elapsed * 0.8 + first.x * 0.01) * 2;
+    const secondBob = Math.sin(state.elapsed * 0.8 + second.x * 0.01) * 2;
+    ctx.beginPath();
+    ctx.moveTo(first.x + first.width / 2, first.y + firstBob);
+    ctx.quadraticCurveTo(
+      (first.x + first.width / 2 + second.x + second.width / 2) / 2,
+      Math.max(first.y + firstBob, second.y + secondBob) + 22,
+      second.x + second.width / 2,
+      second.y + secondBob
+    );
+    ctx.stroke();
+  });
+  ctx.restore();
 }
 
 function isWindGustActive() {
@@ -1033,6 +1138,12 @@ function update(dt) {
     state.mode = GAME_STATE.GAME_OVER;
   }
 
+  if (platforms.some((platform) =>
+    platform.type === "danger" && playerTouchesPlatform(player, platform)
+  )) {
+    state.mode = GAME_STATE.GAME_OVER;
+  }
+
   fallingHazards.forEach((hazard) => {
     if (!circlesCollide(playerCircle, hazard, 0)) return;
     if (state.shieldActive) {
@@ -1066,6 +1177,7 @@ function drawBackground() {
   sky.addColorStop(1, "#79a99a");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+  drawSkyWhale();
 
   ctx.fillStyle = "rgba(244, 224, 170, 0.9)";
   ctx.beginPath();
@@ -1216,6 +1328,7 @@ function render() {
   for (const platform of platforms) {
     drawPlatform(platform);
   }
+  drawDockConnections();
   drawSafeCorridors();
   drawWindGusts();
   drawWindTokens();
