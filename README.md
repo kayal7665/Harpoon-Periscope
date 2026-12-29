@@ -13,3 +13,5 @@ Controls:
 - Green dashed marks identify safe corridor segments outside active sentry zones
 - Red sentries patrol and end the run on direct collision
 - Dodge obstacles and reach the gold exit beacon to complete the level
+- Upper route: drifting wind buoys and the upper-route sentry
+- Lower route: bouncing sea mines and the lower-route sentry

@@ -43,6 +43,7 @@ let state = {
   lastTime: 0,
   sentryDetected: false,
   prismBeamDetected: false,
+  route: "upper",
   tutorialDismissed: false,
   player: {
     x: WORLD.width / 2,
@@ -78,8 +79,18 @@ const prismAssemblies = [
 ];
 
 const sentries = [
-  { x: 430, y: 318, radius: 168, range: 0.42, speed: 0.72, phase: 0.2, baseAngle: -0.05, patrolAxis: "x", patrolMin: 390, patrolMax: 500, patrolSpeed: 28, patrolPhase: 0.4, patrolWidth: 11 },
-  { x: 820, y: 318, radius: 188, range: 0.38, speed: 0.58, phase: 2.1, baseAngle: Math.PI, patrolAxis: "y", patrolMin: 270, patrolMax: 390, patrolSpeed: 22, patrolPhase: 1.2, patrolWidth: 11 },
+  { route: "upper", x: 430, y: 318, radius: 168, range: 0.42, speed: 0.72, phase: 0.2, baseAngle: -0.05, patrolAxis: "x", patrolMin: 390, patrolMax: 500, patrolSpeed: 28, patrolWidth: 11 },
+  { route: "lower", x: 820, y: 318, radius: 188, range: 0.38, speed: 0.58, phase: 2.1, baseAngle: Math.PI, patrolAxis: "y", patrolMin: 270, patrolMax: 390, patrolSpeed: 22, patrolPhase: 1.2, patrolWidth: 11 },
+];
+
+const upperHazards = [
+  { x: 590, y: 145, radius: 20, phase: 0.2, speed: 28, range: 34 },
+  { x: 690, y: 242, radius: 18, phase: 1.4, speed: 24, range: 28 },
+];
+
+const lowerHazards = [
+  { x: 300, y: 472, radius: 22, phase: 0.5, speed: 18, range: 46 },
+  { x: 560, y: 452, radius: 20, phase: 2.2, speed: 22, range: 38 },
 ];
 
 const exitBeacon = {
@@ -315,6 +326,18 @@ function updateSentryPatrols() {
   });
 }
 
+function getRouteHazards() {
+  const upper = upperHazards.map((hazard) => ({
+    ...hazard,
+    x: hazard.x + Math.sin(state.elapsed * hazard.speed * 0.04 + hazard.phase) * hazard.range,
+  }));
+  const lower = lowerHazards.map((hazard) => ({
+    ...hazard,
+    y: hazard.y + Math.sin(state.elapsed * hazard.speed * 0.04 + hazard.phase) * hazard.range,
+  }));
+  return { upper, lower };
+}
+
 function circlesCollide(a, b, padding = 0) {
   return Math.hypot(a.x - b.x, a.y - b.y) < a.radius + b.radius + padding;
 }
@@ -344,7 +367,10 @@ function pointInSentryZone(x, y, sentry) {
 }
 
 function isPlayerDetected() {
-  return sentries.some((sentry) => pointInSentryZone(state.player.x, state.player.y, sentry));
+  const route = state.player.y < WORLD.height * 0.5 ? "upper" : "lower";
+  return sentries
+    .filter((sentry) => sentry.route === route)
+    .some((sentry) => pointInSentryZone(state.player.x, state.player.y, sentry));
 }
 
 function getPrismTop(stalk) {
@@ -419,6 +445,55 @@ function drawSentryZones() {
     ctx.fillStyle = "rgba(255, 220, 212, 0.9)";
     ctx.font = "12px monospace";
     ctx.fillText(`SENTRY ${index + 1}`, sentry.x, sentry.y - 16);
+    ctx.restore();
+  });
+}
+
+function drawRouteHazards() {
+  const hazards = getRouteHazards();
+
+  hazards.upper.forEach((hazard) => {
+    ctx.save();
+    ctx.strokeStyle = "rgba(140, 205, 225, 0.88)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(hazard.x - 30, hazard.y);
+    ctx.lineTo(hazard.x - 12, hazard.y);
+    ctx.moveTo(hazard.x + 12, hazard.y);
+    ctx.lineTo(hazard.x + 30, hazard.y);
+    ctx.stroke();
+
+    ctx.fillStyle = "#73aabd";
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, hazard.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#d7f4f2";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, hazard.radius * 0.55, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  hazards.lower.forEach((hazard) => {
+    ctx.save();
+    ctx.fillStyle = "rgba(216, 99, 82, 0.92)";
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      const spike = i % 2 === 0 ? hazard.radius + 8 : hazard.radius * 0.72;
+      const x = hazard.x + Math.cos(angle) * spike;
+      const y = hazard.y + Math.sin(angle) * spike;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#f6d4b1";
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, 7, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   });
 }
@@ -576,6 +651,7 @@ function update(dt) {
 
   player.x = clamp(player.x, player.width / 2, WORLD.width - player.width / 2);
   player.y = clamp(player.y, player.height / 2, WORLD.height - player.height / 2);
+  state.route = player.y < WORLD.height * 0.5 ? "upper" : "lower";
 
   const playerCircle = {
     x: player.x,
@@ -583,7 +659,17 @@ function update(dt) {
     radius: player.width * 0.42,
   };
 
-  if (sentries.some((sentry) => circlesCollide(playerCircle, sentry, 2))) {
+  const routeHazards = getRouteHazards();
+  const activeHazards = state.route === "upper"
+    ? routeHazards.upper
+    : routeHazards.lower;
+
+  if (
+    sentries
+      .filter((sentry) => sentry.route === state.route)
+      .some((sentry) => circlesCollide(playerCircle, sentry, 2)) ||
+    activeHazards.some((hazard) => circlesCollide(playerCircle, hazard, 0))
+  ) {
     state.mode = GAME_STATE.GAME_OVER;
   }
 
@@ -712,11 +798,21 @@ function drawExitBeacon() {
 
 function render() {
   drawBackground();
+  ctx.save();
+  ctx.textAlign = "right";
+  ctx.fillStyle = "rgba(185, 225, 232, 0.72)";
+  ctx.font = "13px monospace";
+  ctx.fillText("UPPER ROUTE", WORLD.width - 20, 28);
+  ctx.fillStyle = "rgba(239, 181, 157, 0.72)";
+  ctx.fillText("LOWER ROUTE", WORLD.width - 20, WORLD.height - 18);
+  ctx.restore();
+
   for (const platform of platforms) {
     drawPlatform(platform);
   }
   drawSafeCorridors();
   drawSentryZones();
+  drawRouteHazards();
   for (const winch of winches) {
     drawWinchTether(winch);
   }
@@ -734,6 +830,8 @@ function render() {
   ctx.fillStyle = "#b4dbe1";
   ctx.font = "14px monospace";
   ctx.fillText("A: Q/E  B: R/T  |  MOUSE DRAG", 16, 50);
+  ctx.fillStyle = state.route === "upper" ? "#a5dce5" : "#e7b19d";
+  ctx.fillText(`${state.route.toUpperCase()} ROUTE`, 16, 116);
   ctx.fillStyle = state.sentryDetected ? "#ff9a82" : "#86e5bd";
   ctx.fillText(
     state.sentryDetected ? "SENTRY ALERT" : "SAFE FROM SENTRY ZONES",
