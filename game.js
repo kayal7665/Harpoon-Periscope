@@ -63,8 +63,8 @@ const platforms = [
 ];
 
 const winches = [
-  { x: 198, y: 364, length: 118, phase: 0.2 },
-  { x: 718, y: 362, length: 136, phase: 1.4 },
+  { x: 198, y: 364, length: 118, phase: 0.2, assembly: 0 },
+  { x: 718, y: 362, length: 136, phase: 1.4, assembly: 1 },
 ];
 
 const prismStalks = [
@@ -190,7 +190,26 @@ function drawPlatform(platform) {
     }
   }
 
-  function drawWinchTether(winch) {
+  if (platform.type === "ledge") {
+    ctx.fillStyle = "#718d91";
+    ctx.beginPath();
+    ctx.moveTo(x + 18, y + height);
+    ctx.quadraticCurveTo(x + 36, y + height + 46, x + width * 0.28, y + height + 54);
+    ctx.quadraticCurveTo(x + width * 0.5, y + height + 70, x + width * 0.68, y + height + 48);
+    ctx.quadraticCurveTo(x + width - 25, y + height + 38, x + width - 12, y + height);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#9bb2aa";
+    ctx.beginPath();
+    ctx.moveTo(x + 28, y + height);
+    ctx.quadraticCurveTo(x + width * 0.5, y + height + 28, x + width - 24, y + height);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawWinchTether(winch) {
     const reelY = winch.y;
     const sway = Math.sin(state.elapsed * 0.65 + winch.phase) * 10;
     const anchorX = winch.x + 34 + sway;
@@ -282,25 +301,6 @@ function drawPlatform(platform) {
     ctx.fill();
     ctx.restore();
   }
-
-  if (platform.type === "ledge") {
-    ctx.fillStyle = "#718d91";
-    ctx.beginPath();
-    ctx.moveTo(x + 18, y + height);
-    ctx.quadraticCurveTo(x + 36, y + height + 46, x + width * 0.28, y + height + 54);
-    ctx.quadraticCurveTo(x + width * 0.5, y + height + 70, x + width * 0.68, y + height + 48);
-    ctx.quadraticCurveTo(x + width - 25, y + height + 38, x + width - 12, y + height);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = "#9bb2aa";
-    ctx.beginPath();
-    ctx.moveTo(x + 28, y + height);
-    ctx.quadraticCurveTo(x + width * 0.5, y + height + 28, x + width - 24, y + height);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -397,6 +397,43 @@ function getPrismTop(stalk) {
     x: stalk.x + sway,
     y: stalk.y - stalk.height,
   };
+}
+
+function drawAssemblyTethers(winch) {
+  const assemblyStalks = prismStalks.filter((stalk) => stalk.assembly === winch.assembly);
+  if (assemblyStalks.length === 0) return;
+
+  const reelX = winch.x + 16;
+  const reelY = winch.y + 5;
+
+  assemblyStalks.forEach((stalk, index) => {
+    const top = getPrismTop(stalk);
+    const mechanismAngle = prismAssemblies[stalk.assembly].angle;
+    const targetX = top.x + Math.sin(mechanismAngle) * 12;
+    const targetY = top.y + Math.cos(mechanismAngle) * 12;
+    const controlX = reelX + (targetX - reelX) * 0.5 + (index % 2 ? 18 : -18);
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(48, 79, 82, 0.92)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(reelX, reelY);
+    ctx.quadraticCurveTo(controlX, reelY + (targetY - reelY) * 0.45, targetX, targetY);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(197, 228, 221, 0.72)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(reelX, reelY - 3);
+    ctx.quadraticCurveTo(controlX, reelY + (targetY - reelY) * 0.45 - 3, targetX, targetY - 3);
+    ctx.stroke();
+
+    ctx.fillStyle = "#f2c94c";
+    ctx.beginPath();
+    ctx.arc(targetX, targetY, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
 }
 
 function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
@@ -833,6 +870,7 @@ function render() {
   drawRouteHazards();
   for (const winch of winches) {
     drawWinchTether(winch);
+    drawAssemblyTethers(winch);
   }
   drawExitBeacon();
   drawPrismBeams();
