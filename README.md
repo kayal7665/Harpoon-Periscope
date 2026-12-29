@@ -6,8 +6,9 @@ Controls:
 - Arrow keys or WASD: move
 - Enter or Space: start/restart
 - P: pause/resume
-- Q / E: rotate the selected prism stalk
-- Mouse drag: select and aim a nearby prism stalk
+- Q / E: rotate Assembly A
+- R / T: rotate Assembly B
+- Mouse drag: select and aim a nearby prism assembly
 - Prism beams and animated sentry zones show detected/clear routes
 - Green dashed marks identify safe corridor segments outside active sentry zones
 - Red sentries patrol and end the run on direct collision

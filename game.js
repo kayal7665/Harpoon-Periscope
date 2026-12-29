@@ -33,6 +33,8 @@ const CONTROLLED_KEYS = new Set([
   "KeyP",
   "KeyQ",
   "KeyE",
+  "KeyR",
+  "KeyT",
 ]);
 
 let state = {
@@ -65,9 +67,14 @@ const winches = [
 ];
 
 const prismStalks = [
-  { x: 336, y: 292, height: 62, phase: 0.1, angle: 0 },
-  { x: 532, y: 418, height: 48, phase: 1.2, angle: 0 },
-  { x: 798, y: 206, height: 74, phase: 2.1, angle: 0 },
+  { x: 336, y: 292, height: 62, phase: 0.1, assembly: 0 },
+  { x: 532, y: 418, height: 48, phase: 1.2, assembly: 0 },
+  { x: 798, y: 206, height: 74, phase: 2.1, assembly: 1 },
+];
+
+const prismAssemblies = [
+  { name: "Assembly A", angle: 0, minAngle: -0.75, maxAngle: 0.75 },
+  { name: "Assembly B", angle: 0, minAngle: -0.75, maxAngle: 0.75 },
 ];
 
 const sentries = [
@@ -81,7 +88,7 @@ const exitBeacon = {
   radius: 34,
 };
 
-let selectedPrism = 0;
+let selectedAssembly = 0;
 let draggingPrism = false;
 const pointer = { x: 0, y: 0, inside: false };
 
@@ -222,8 +229,8 @@ function drawPlatform(platform) {
 
     ctx.save();
     ctx.translate(stalk.x + sway, baseY);
-    ctx.rotate(stalk.angle);
-    if (index === selectedPrism) {
+    ctx.rotate(prismAssemblies[stalk.assembly].angle);
+    if (stalk.assembly === selectedAssembly) {
       ctx.strokeStyle = "rgba(242, 201, 76, 0.9)";
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 4]);
@@ -360,7 +367,7 @@ function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
 
 function getPrismBeam(stalk) {
   const top = getPrismTop(stalk);
-  const direction = -Math.PI / 2 + stalk.angle;
+  const direction = -Math.PI / 2 + prismAssemblies[stalk.assembly].angle;
   const length = 320;
   return {
     x1: top.x,
@@ -524,18 +531,20 @@ function update(dt) {
 
   const prismRotation = 1.2 * dt;
   if (keys.has("KeyQ")) {
-    prismStalks[selectedPrism].angle = clamp(
-      prismStalks[selectedPrism].angle - prismRotation,
-      -0.75,
-      0.75
-    );
+    const assembly = prismAssemblies[0];
+    assembly.angle = clamp(assembly.angle - prismRotation, assembly.minAngle, assembly.maxAngle);
   }
   if (keys.has("KeyE")) {
-    prismStalks[selectedPrism].angle = clamp(
-      prismStalks[selectedPrism].angle + prismRotation,
-      -0.75,
-      0.75
-    );
+    const assembly = prismAssemblies[0];
+    assembly.angle = clamp(assembly.angle + prismRotation, assembly.minAngle, assembly.maxAngle);
+  }
+  if (keys.has("KeyR")) {
+    const assembly = prismAssemblies[1];
+    assembly.angle = clamp(assembly.angle - prismRotation, assembly.minAngle, assembly.maxAngle);
+  }
+  if (keys.has("KeyT")) {
+    const assembly = prismAssemblies[1];
+    assembly.angle = clamp(assembly.angle + prismRotation, assembly.minAngle, assembly.maxAngle);
   }
 
   if (hasAny(keys, MOVE_KEYS.left)) dx -= 1;
@@ -672,7 +681,7 @@ function drawTutorial() {
   ctx.fillStyle = "#dff8ff";
   ctx.font = "15px monospace";
   ctx.fillText("MOVE  WASD / ARROWS", panelX + 22, panelY + 28);
-  ctx.fillText("ROTATE  Q / E", panelX + 22, panelY + 50);
+  ctx.fillText("ROTATE  A: Q/E  B: R/T", panelX + 22, panelY + 50);
   ctx.fillText("Dodge red sentries. Reach the gold beacon.", panelX + 22, panelY + 72);
 }
 
@@ -724,7 +733,7 @@ function render() {
   ctx.fillText(`TIME ${state.elapsed.toFixed(1)}s`, 16, 28);
   ctx.fillStyle = "#b4dbe1";
   ctx.font = "14px monospace";
-  ctx.fillText("PRISM: Q / E  |  MOUSE DRAG", 16, 50);
+  ctx.fillText("A: Q/E  B: R/T  |  MOUSE DRAG", 16, 50);
   ctx.fillStyle = state.sentryDetected ? "#ff9a82" : "#86e5bd";
   ctx.fillText(
     state.sentryDetected ? "SENTRY ALERT" : "SAFE FROM SENTRY ZONES",
@@ -795,7 +804,7 @@ function canvasPointerPosition(event) {
 }
 
 function selectNearestPrism(x, y) {
-  let nearestIndex = selectedPrism;
+  let nearestAssembly = selectedAssembly;
   let nearestDistance = Infinity;
 
   prismStalks.forEach((stalk, index) => {
@@ -803,12 +812,12 @@ function selectNearestPrism(x, y) {
     const distance = Math.hypot(x - stalk.x, y - topY);
     if (distance < nearestDistance) {
       nearestDistance = distance;
-      nearestIndex = index;
+      nearestAssembly = stalk.assembly;
     }
   });
 
   if (nearestDistance < 110) {
-    selectedPrism = nearestIndex;
+    selectedAssembly = nearestAssembly;
   }
 }
 
@@ -820,9 +829,14 @@ canvas.addEventListener("pointermove", (event) => {
   selectNearestPrism(position.x, position.y);
 
   if (draggingPrism) {
-    const stalk = prismStalks[selectedPrism];
-    const offset = position.x - stalk.x;
-    stalk.angle = clamp(offset / Math.max(stalk.height, 1), -0.75, 0.75);
+    const assemblyStalk = prismStalks.find((stalk) => stalk.assembly === selectedAssembly);
+    const assembly = prismAssemblies[selectedAssembly];
+    const offset = position.x - assemblyStalk.x;
+    assembly.angle = clamp(
+      offset / Math.max(assemblyStalk.height, 1),
+      assembly.minAngle,
+      assembly.maxAngle
+    );
   }
 });
 
@@ -833,11 +847,12 @@ canvas.addEventListener("pointerdown", (event) => {
   draggingPrism = true;
   canvas.setPointerCapture(event.pointerId);
 
-  const stalk = prismStalks[selectedPrism];
-  stalk.angle = clamp(
-    (position.x - stalk.x) / Math.max(stalk.height, 1),
-    -0.75,
-    0.75
+  const assemblyStalk = prismStalks.find((stalk) => stalk.assembly === selectedAssembly);
+  const assembly = prismAssemblies[selectedAssembly];
+  assembly.angle = clamp(
+    (position.x - assemblyStalk.x) / Math.max(assemblyStalk.height, 1),
+    assembly.minAngle,
+    assembly.maxAngle
   );
 });
 
