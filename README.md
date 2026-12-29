@@ -19,6 +19,7 @@ Controls:
 - Periodic wind gusts push lightweight tokens across the upper ledges
 - Tokens stay constrained to their ledges and can be collected during gust movement
 - Falling debris can be absorbed by activating the timed F-key shield
+- Complete both lane targets and reach the final beacon within 90 seconds
 - Animated winch cables connect each rotating mechanism to its prism assembly
 - Cables build tension at their rotation limits or during rapid input
 - Overstressed cables snap briefly, lock their assembly, and recover automatically

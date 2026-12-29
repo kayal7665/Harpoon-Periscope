@@ -49,6 +49,8 @@ let state = {
   shieldTime: 0,
   shieldCooldown: 0,
   shieldHits: 0,
+  challengeDuration: 90,
+  challengeRemaining: 90,
   route: "upper",
   tutorialDismissed: false,
   player: {
@@ -131,6 +133,11 @@ const exitBeacon = {
   y: 382,
   radius: 34,
 };
+
+const dualTargets = [
+  { name: "UPPER TARGET", route: "upper", x: 700, y: 208, radius: 24, active: false },
+  { name: "LOWER TARGET", route: "lower", x: 190, y: 472, radius: 24, active: false },
+];
 
 let selectedAssembly = 0;
 let draggingPrism = false;
@@ -870,6 +877,7 @@ function hasAny(keysPressed, keySet) {
 function setReady() {
   state.mode = GAME_STATE.READY;
   state.elapsed = 0;
+  state.challengeRemaining = state.challengeDuration;
   state.sentryDetected = false;
   state.prismBeamDetected = false;
   state.windTokensCollected = 0;
@@ -881,6 +889,9 @@ function setReady() {
   windTokens.forEach((token) => {
     token.x = token.baseX;
     token.collected = false;
+  });
+  dualTargets.forEach((target) => {
+    target.active = false;
   });
   prismAssemblies.forEach((assembly) => {
     assembly.angle = 0;
@@ -919,6 +930,11 @@ function update(dt) {
   const player = state.player;
   let dx = 0;
   let dy = 0;
+
+  state.challengeRemaining = Math.max(0, state.challengeRemaining - dt);
+  if (state.challengeRemaining <= 0) {
+    state.mode = GAME_STATE.GAME_OVER;
+  }
 
   updateSentryPatrols();
   updateWindTokens(dt);
@@ -1029,7 +1045,14 @@ function update(dt) {
     }
   });
 
-  if (circlesCollide(playerCircle, exitBeacon, 8)) {
+  dualTargets.forEach((target) => {
+    if (!target.active && circlesCollide(playerCircle, target, 6)) {
+      target.active = true;
+    }
+  });
+
+  const allTargetsActive = dualTargets.every((target) => target.active);
+  if (allTargetsActive && circlesCollide(playerCircle, exitBeacon, 8)) {
     state.mode = GAME_STATE.COMPLETE;
   }
 
@@ -1124,7 +1147,7 @@ function drawTutorial() {
   ctx.font = "15px monospace";
   ctx.fillText("MOVE  WASD / ARROWS", panelX + 22, panelY + 28);
   ctx.fillText("ROTATE  A: Q/E  B: R/T", panelX + 22, panelY + 50);
-  ctx.fillText("Dodge red sentries. Reach the gold beacon.", panelX + 22, panelY + 72);
+  ctx.fillText("Set both targets, then reach the gold beacon.", panelX + 22, panelY + 72);
   ctx.fillText("SHIELD  F", panelX + 22, panelY + 92);
 }
 
@@ -1153,6 +1176,32 @@ function drawExitBeacon() {
   ctx.restore();
 }
 
+function drawDualTargets() {
+  dualTargets.forEach((target) => {
+    const pulse = 5 + Math.sin(state.elapsed * 4 + target.x) * 3;
+    ctx.save();
+    ctx.strokeStyle = target.active
+      ? "rgba(134, 229, 189, 0.95)"
+      : "rgba(242, 201, 76, 0.82)";
+    ctx.fillStyle = target.active
+      ? "rgba(134, 229, 189, 0.22)"
+      : "rgba(242, 201, 76, 0.12)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, target.radius + pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = target.active ? "#86e5bd" : "#f2c94c";
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.textAlign = "center";
+    ctx.font = "11px monospace";
+    ctx.fillText(target.active ? "SET" : "TARGET", target.x, target.y - target.radius - 10);
+    ctx.restore();
+  });
+}
+
 function render() {
   drawBackground();
   ctx.save();
@@ -1178,6 +1227,7 @@ function render() {
     drawAssemblyTethers(winch);
   }
   drawExitBeacon();
+  drawDualTargets();
   drawPrismBeams();
   for (let index = 0; index < prismStalks.length; index++) {
     drawPrismStalk(prismStalks[index], index);
@@ -1189,6 +1239,8 @@ function render() {
   ctx.font = "16px monospace";
   ctx.textAlign = "left";
   ctx.fillText(`TIME ${state.elapsed.toFixed(1)}s`, 16, 28);
+  ctx.fillStyle = state.challengeRemaining < 20 ? "#ff9a82" : "#dff8ff";
+  ctx.fillText(`CHALLENGE ${state.challengeRemaining.toFixed(1)}s`, WORLD.width - 180, 28);
   ctx.fillStyle = "#b4dbe1";
   ctx.font = "14px monospace";
   ctx.fillText("A: Q/E  B: R/T  |  MOUSE DRAG", 16, 50);
@@ -1205,6 +1257,9 @@ function render() {
   );
   ctx.fillStyle = "#f6df8c";
   ctx.fillText(`WIND TOKENS ${state.windTokensCollected}/${windTokens.length}`, 16, 176);
+  const targetsSet = dualTargets.filter((target) => target.active).length;
+  ctx.fillStyle = targetsSet === dualTargets.length ? "#86e5bd" : "#f2c94c";
+  ctx.fillText(`DUAL TARGETS ${targetsSet}/${dualTargets.length}`, 16, 230);
   const ledge = getPlayerLedge(state.player);
   ctx.fillStyle = ledge ? "#dff4ed" : "#9ab5bd";
   ctx.fillText(ledge ? "LEDGE CONTACT" : "AIRBORNE", 16, 194);
@@ -1249,7 +1304,11 @@ function render() {
   } else if (state.mode === GAME_STATE.PAUSED) {
     drawOverlay("PAUSED", "Press P to resume");
   } else if (state.mode === GAME_STATE.GAME_OVER) {
-    drawOverlay("GAME OVER", "Press Enter or Space to restart");
+    const timedOut = state.challengeRemaining <= 0;
+    drawOverlay(
+      timedOut ? "TIME EXPIRED" : "GAME OVER",
+      "Press Enter or Space to restart"
+    );
   } else if (state.mode === GAME_STATE.COMPLETE) {
     drawOverlay("LEVEL COMPLETE", "Press Enter or Space to play again");
   }
