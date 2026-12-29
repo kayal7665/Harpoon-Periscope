@@ -15,3 +15,4 @@ Controls:
 - Dodge obstacles and reach the gold exit beacon to complete the level
 - Upper route: drifting wind buoys and the upper-route sentry
 - Lower route: bouncing sea mines and the lower-route sentry
+- Four patrol patterns: horizontal crossing, vertical elevator, elliptical orbit, and diagonal sweep

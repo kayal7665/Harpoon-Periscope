@@ -79,8 +79,10 @@ const prismAssemblies = [
 ];
 
 const sentries = [
-  { route: "upper", x: 430, y: 318, radius: 168, range: 0.42, speed: 0.72, phase: 0.2, baseAngle: -0.05, patrolAxis: "x", patrolMin: 390, patrolMax: 500, patrolSpeed: 28, patrolWidth: 11 },
-  { route: "lower", x: 820, y: 318, radius: 188, range: 0.38, speed: 0.58, phase: 2.1, baseAngle: Math.PI, patrolAxis: "y", patrolMin: 270, patrolMax: 390, patrolSpeed: 22, patrolPhase: 1.2, patrolWidth: 11 },
+  { route: "upper", name: "CROSSING", x: 430, y: 318, radius: 168, range: 0.42, speed: 0.72, phase: 0.2, baseAngle: -0.05, patrol: "horizontal", patrolMin: 390, patrolMax: 500, patrolSpeed: 28, patrolPhase: 0.4, patrolWidth: 11 },
+  { route: "upper", name: "ORBIT", x: 620, y: 190, radius: 132, range: 0.36, speed: 0.96, phase: 1.1, baseAngle: 0.8, patrol: "orbit", orbitCx: 620, orbitCy: 190, orbitRadiusX: 75, orbitRadiusY: 42, patrolSpeed: 32, patrolPhase: 0.8, patrolWidth: 11 },
+  { route: "lower", name: "ELEVATOR", x: 820, y: 318, radius: 188, range: 0.38, speed: 0.58, phase: 2.1, baseAngle: Math.PI, patrol: "vertical", patrolMin: 270, patrolMax: 390, patrolSpeed: 22, patrolPhase: 1.2, patrolWidth: 11 },
+  { route: "lower", name: "DIAGONAL", x: 230, y: 430, radius: 148, range: 0.34, speed: 0.82, phase: 0.7, baseAngle: 0.25, patrol: "diagonal", patrolMin: 0, patrolMax: 1, patrolSpeed: 19, patrolPhase: 2.4, patrolWidth: 11 },
 ];
 
 const upperHazards = [
@@ -305,6 +307,15 @@ function clamp(value, min, max) {
 }
 
 function getSentryAngle(sentry) {
+  if (sentry.patrol === "orbit") {
+    return Math.atan2(
+      sentry.y - sentry.orbitCy,
+      sentry.x - sentry.orbitCx
+    ) + Math.PI * 0.5;
+  }
+  if (sentry.patrol === "diagonal") {
+    return 0.25 + Math.sin(state.elapsed * sentry.speed + sentry.phase) * sentry.range;
+  }
   return sentry.baseAngle + Math.sin(state.elapsed * sentry.speed + sentry.phase) * sentry.range;
 }
 
@@ -318,10 +329,17 @@ function updateSentryPatrols() {
       state.elapsed * sentry.patrolSpeed * 0.03 + sentry.patrolPhase
     );
     const normalized = (patrolPosition + 1) / 2;
-    if (sentry.patrolAxis === "x") {
+    if (sentry.patrol === "horizontal") {
       sentry.x = sentry.patrolMin + normalized * (sentry.patrolMax - sentry.patrolMin);
-    } else {
+    } else if (sentry.patrol === "vertical") {
       sentry.y = sentry.patrolMin + normalized * (sentry.patrolMax - sentry.patrolMin);
+    } else if (sentry.patrol === "orbit") {
+      const angle = state.elapsed * sentry.patrolSpeed * 0.04 + sentry.patrolPhase;
+      sentry.x = sentry.orbitCx + Math.cos(angle) * sentry.orbitRadiusX;
+      sentry.y = sentry.orbitCy + Math.sin(angle) * sentry.orbitRadiusY;
+    } else if (sentry.patrol === "diagonal") {
+      sentry.x = 180 + normalized * 250;
+      sentry.y = 450 - normalized * 105;
     }
   });
 }
@@ -444,7 +462,7 @@ function drawSentryZones() {
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(255, 220, 212, 0.9)";
     ctx.font = "12px monospace";
-    ctx.fillText(`SENTRY ${index + 1}`, sentry.x, sentry.y - 16);
+    ctx.fillText(sentry.name || `SENTRY ${index + 1}`, sentry.x, sentry.y - 16);
     ctx.restore();
   });
 }
