@@ -16,6 +16,22 @@ const GAME_STATE = Object.freeze({
 });
 
 const keys = new Set();
+const MOVE_KEYS = Object.freeze({
+  left: new Set(["ArrowLeft", "KeyA"]),
+  right: new Set(["ArrowRight", "KeyD"]),
+  up: new Set(["ArrowUp", "KeyW"]),
+  down: new Set(["ArrowDown", "KeyS"]),
+});
+const CONTROLLED_KEYS = new Set([
+  ...MOVE_KEYS.left,
+  ...MOVE_KEYS.right,
+  ...MOVE_KEYS.up,
+  ...MOVE_KEYS.down,
+  "Enter",
+  "Space",
+  "KeyP",
+]);
+
 let state = {
   mode: GAME_STATE.READY,
   elapsed: 0,
@@ -145,6 +161,13 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+function hasAny(keysPressed, keySet) {
+  for (const key of keySet) {
+    if (keysPressed.has(key)) return true;
+  }
+  return false;
+}
+
 function setReady() {
   state.mode = GAME_STATE.READY;
   state.elapsed = 0;
@@ -174,10 +197,10 @@ function update(dt) {
   let dx = 0;
   let dy = 0;
 
-  if (keys.has("ArrowLeft") || keys.has("KeyA")) dx -= 1;
-  if (keys.has("ArrowRight") || keys.has("KeyD")) dx += 1;
-  if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
-  if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
+  if (hasAny(keys, MOVE_KEYS.left)) dx -= 1;
+  if (hasAny(keys, MOVE_KEYS.right)) dx += 1;
+  if (hasAny(keys, MOVE_KEYS.up)) dy -= 1;
+  if (hasAny(keys, MOVE_KEYS.down)) dy += 1;
 
   if (dx !== 0 || dy !== 0) {
     const length = Math.hypot(dx, dy);
@@ -303,21 +326,7 @@ function gameLoop(timestamp) {
 }
 
 window.addEventListener("keydown", (event) => {
-  const controlledKeys = [
-    "ArrowLeft",
-    "ArrowRight",
-    "ArrowUp",
-    "ArrowDown",
-    "KeyA",
-    "KeyD",
-    "KeyW",
-    "KeyS",
-    "Enter",
-    "Space",
-    "KeyP",
-  ];
-
-  if (controlledKeys.includes(event.code)) {
+  if (CONTROLLED_KEYS.has(event.code)) {
     event.preventDefault();
   }
 
