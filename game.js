@@ -53,6 +53,17 @@ const platforms = [
   { x: 112, y: 168, width: 174, height: 18, type: "ledge", posts: 2 },
 ];
 
+const winches = [
+  { x: 198, y: 364, length: 118, phase: 0.2 },
+  { x: 718, y: 362, length: 136, phase: 1.4 },
+];
+
+const prismStalks = [
+  { x: 336, y: 292, height: 62, phase: 0.1 },
+  { x: 532, y: 418, height: 48, phase: 1.2 },
+  { x: 798, y: 206, height: 74, phase: 2.1 },
+];
+
 function roundedRect(context, x, y, width, height, radius) {
   const r = Math.min(radius, width / 2, height / 2);
   context.beginPath();
@@ -136,6 +147,89 @@ function drawPlatform(platform) {
       ctx.fillStyle = "#806145";
       ctx.fillRect(px - 3, y + height - 2, 3, 54);
     }
+  }
+
+  function drawWinchTether(winch) {
+    const reelY = winch.y;
+    const sway = Math.sin(state.elapsed * 0.65 + winch.phase) * 10;
+    const anchorX = winch.x + 34 + sway;
+    const anchorY = reelY + winch.length;
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(42, 58, 62, 0.9)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(winch.x + 18, reelY + 8);
+    ctx.quadraticCurveTo(winch.x + 8, reelY + winch.length * 0.52, anchorX, anchorY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "#3d4b50";
+    roundedRect(ctx, winch.x - 8, reelY - 5, 52, 20, 6);
+    ctx.fill();
+    ctx.fillStyle = "#a9c2c4";
+    ctx.beginPath();
+    ctx.arc(winch.x + 16, reelY + 5, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#4e6569";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(winch.x + 16, reelY + 5, 8, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = "#f2c94c";
+    ctx.beginPath();
+    ctx.moveTo(anchorX, anchorY - 10);
+    ctx.lineTo(anchorX + 10, anchorY);
+    ctx.lineTo(anchorX, anchorY + 10);
+    ctx.lineTo(anchorX - 10, anchorY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "#dff8ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(anchorX, anchorY, 15, -0.8, 0.8);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPrismStalk(stalk) {
+    const sway = Math.sin(state.elapsed * 0.9 + stalk.phase) * 3;
+    const baseY = stalk.y;
+
+    ctx.save();
+    ctx.translate(stalk.x + sway, baseY);
+    ctx.fillStyle = "#4f7f86";
+    ctx.beginPath();
+    ctx.moveTo(-7, 0);
+    ctx.quadraticCurveTo(-14, -stalk.height * 0.5, 0, -stalk.height);
+    ctx.quadraticCurveTo(14, -stalk.height * 0.5, 7, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#9ee5dc";
+    ctx.beginPath();
+    ctx.moveTo(0, -stalk.height);
+    ctx.lineTo(12, -stalk.height + 15);
+    ctx.lineTo(0, -stalk.height + 26);
+    ctx.lineTo(-12, -stalk.height + 15);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(225, 255, 244, 0.75)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -4);
+    ctx.lineTo(0, -stalk.height + 10);
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(109, 211, 190, 0.35)";
+    ctx.beginPath();
+    ctx.arc(0, -stalk.height + 12, 18 + Math.sin(state.elapsed * 2 + stalk.phase) * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   if (platform.type === "ledge") {
@@ -292,6 +386,12 @@ function render() {
   drawBackground();
   for (const platform of platforms) {
     drawPlatform(platform);
+  }
+  for (const winch of winches) {
+    drawWinchTether(winch);
+  }
+  for (const stalk of prismStalks) {
+    drawPrismStalk(stalk);
   }
   drawPlayer();
 
