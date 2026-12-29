@@ -46,6 +46,7 @@ let state = {
   prismBeamDetected: false,
   sentryOverlapCount: 0,
   windTokensCollected: 0,
+  escortedTokens: 0,
   shieldActive: false,
   shieldTime: 0,
   shieldCooldown: 0,
@@ -123,12 +124,12 @@ const windGust = {
 };
 
 const windTokens = [
-  { x: 192, y: 138, radius: 7, baseX: 192, ledgeIndex: 9, phase: 0.2, collected: false },
-  { x: 242, y: 138, radius: 7, baseX: 242, ledgeIndex: 9, phase: 1.1, collected: false },
-  { x: 292, y: 138, radius: 7, baseX: 292, ledgeIndex: 9, phase: 2.0, collected: false },
-  { x: 740, y: 128, radius: 7, baseX: 740, ledgeIndex: 10, phase: 0.8, collected: false },
-  { x: 792, y: 128, radius: 7, baseX: 792, ledgeIndex: 10, phase: 1.7, collected: false },
-  { x: 846, y: 128, radius: 7, baseX: 846, ledgeIndex: 10, phase: 2.6, collected: false },
+  { x: 192, y: 138, radius: 7, baseX: 192, ledgeIndex: 9, phase: 0.2, protected: false, escorted: false, lost: false },
+  { x: 242, y: 138, radius: 7, baseX: 242, ledgeIndex: 9, phase: 1.1, protected: false, escorted: false, lost: false },
+  { x: 292, y: 138, radius: 7, baseX: 292, ledgeIndex: 9, phase: 2.0, protected: false, escorted: false, lost: false },
+  { x: 740, y: 128, radius: 7, baseX: 740, ledgeIndex: 10, phase: 0.8, protected: false, escorted: false, lost: false },
+  { x: 792, y: 128, radius: 7, baseX: 792, ledgeIndex: 10, phase: 1.7, protected: false, escorted: false, lost: false },
+  { x: 846, y: 128, radius: 7, baseX: 846, ledgeIndex: 10, phase: 2.6, protected: false, escorted: false, lost: false },
 ];
 
 const fallingHazards = [
@@ -533,10 +534,19 @@ function getPlayerLedge(player) {
   });
 }
 
+function isTokenInDangerZone(token) {
+  return sentries.some((sentry) =>
+    pointInSentryZone(token.x, token.y, sentry)
+  ) || fallingHazards.some((hazard) =>
+    Math.hypot(token.x - hazard.x, token.y - hazard.y) <
+      token.radius + hazard.radius
+  );
+}
+
 function updateWindTokens(dt) {
   const gustActive = isWindGustActive();
   windTokens.forEach((token) => {
-    if (token.collected) return;
+    if (token.escorted) return;
     const ledge = platforms[token.ledgeIndex];
     const ledgeBob = Math.sin(state.elapsed * 0.8 + ledge.x * 0.01) * 2;
     const ledgeTop = ledge.y + ledgeBob;
@@ -557,15 +567,24 @@ function updateWindTokens(dt) {
       const ledgeLeft = ledge.x + token.radius;
       const ledgeRight = ledge.x + ledge.width - token.radius;
       token.x = clamp(token.x, ledgeLeft, ledgeRight);
+      const nearPlayer = Math.hypot(
+        token.x - state.player.x,
+        token.y - state.player.y
+      ) < 58;
 
-    if (
-      !token.collected &&
-      Math.hypot(token.x - state.player.x, token.y - state.player.y) <
-        token.radius + state.player.width * 0.42
-    ) {
-      token.collected = true;
-      state.windTokensCollected += 1;
-    }
+      token.protected = nearPlayer || state.shieldActive;
+      if (token.protected && gustActive) {
+        token.x += (token.x < state.player.x ? -1 : 1) * 12 * dt;
+      }
+
+      if (
+        !token.escorted &&
+        nearPlayer &&
+        !isTokenInDangerZone(token)
+      ) {
+        token.escorted = true;
+        state.escortedTokens += 1;
+      }
   });
 }
 
@@ -995,11 +1014,15 @@ function drawWindGusts() {
 
 function drawWindTokens() {
   windTokens.forEach((token) => {
-    if (token.collected) return;
+    if (token.escorted) return;
     ctx.save();
     ctx.translate(token.x, token.y);
     ctx.rotate(state.elapsed * 2 + token.phase);
-    ctx.fillStyle = "#f6df8c";
+    ctx.fillStyle = token.protected
+      ? "#86e5bd"
+      : isTokenInDangerZone(token)
+        ? "#ff8068"
+        : "#f6df8c";
     ctx.shadowColor = "rgba(246, 223, 140, 0.85)";
     ctx.shadowBlur = 10;
     ctx.beginPath();
@@ -1074,6 +1097,7 @@ function setReady() {
   state.sentryOverlapCount = 0;
   state.prismBeamDetected = false;
   state.windTokensCollected = 0;
+  state.escortedTokens = 0;
   state.shieldActive = false;
   state.shieldTime = 0;
   state.shieldCooldown = 0;
@@ -1081,7 +1105,9 @@ function setReady() {
   state.tutorialDismissed = false;
   windTokens.forEach((token) => {
     token.x = token.baseX;
-    token.collected = false;
+    token.protected = false;
+    token.escorted = false;
+    token.lost = false;
   });
   periscopeTargets.forEach((target) => {
     target.active = false;
@@ -1266,7 +1292,8 @@ function update(dt) {
   });
 
   const allTargetsActive = periscopeTargets.every((target) => target.active);
-  if (allTargetsActive && circlesCollide(playerCircle, exitBeacon, 8)) {
+  const allTokensEscorted = state.escortedTokens === windTokens.length;
+  if (allTargetsActive && allTokensEscorted && circlesCollide(playerCircle, exitBeacon, 8)) {
     state.mode = GAME_STATE.COMPLETE;
   }
 
@@ -1362,7 +1389,7 @@ function drawTutorial() {
   ctx.font = "15px monospace";
   ctx.fillText("MOVE  WASD / ARROWS", panelX + 22, panelY + 28);
   ctx.fillText("ROTATE  A: Q/E  B: R/T", panelX + 22, panelY + 50);
-  ctx.fillText("Align three targets, then reach the gold beacon.", panelX + 22, panelY + 72);
+  ctx.fillText("Escort every token, align targets, then exit.", panelX + 22, panelY + 72);
   ctx.fillText("SHIELD  F", panelX + 22, panelY + 92);
 }
 
@@ -1480,7 +1507,7 @@ function render() {
     158
   );
   ctx.fillStyle = "#f6df8c";
-  ctx.fillText(`WIND TOKENS ${state.windTokensCollected}/${windTokens.length}`, 16, 176);
+  ctx.fillText(`ESCORTED TOKENS ${state.escortedTokens}/${windTokens.length}`, 16, 176);
   const targetsSet = periscopeTargets.filter((target) => target.active).length;
   ctx.fillStyle = targetsSet === periscopeTargets.length ? "#86e5bd" : "#f2c94c";
   ctx.fillText(`PERISCOPE TARGETS ${targetsSet}/${periscopeTargets.length}`, 16, 230);

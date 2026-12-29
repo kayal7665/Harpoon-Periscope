@@ -24,6 +24,7 @@ Controls:
 - Wind gusts now arrive at randomized intervals with unpredictable strength and duration
 - Cable tension and snapping now invalidate linked prism targets
 - Precision alignment HUD shows exact angle error for each assembly
+- Multiple wind tokens must be escorted through safe corridors and near the player
 - Explore the larger sky-whale dock with interconnected spine decks and hanging ledges
 - Red-marked danger ledges are hazardous route edges
 - Animated winch cables connect each rotating mechanism to its prism assembly
