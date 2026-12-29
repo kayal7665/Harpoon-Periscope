@@ -44,6 +44,7 @@ let state = {
   lastTime: 0,
   sentryDetected: false,
   prismBeamDetected: false,
+  sentryOverlapCount: 0,
   windTokensCollected: 0,
   shieldActive: false,
   shieldTime: 0,
@@ -93,10 +94,10 @@ const prismAssemblies = [
 ];
 
 const sentries = [
-  { route: "upper", name: "CROSSING", x: 430, y: 318, radius: 168, range: 0.42, speed: 0.72, phase: 0.2, baseAngle: -0.05, patrol: "horizontal", patrolMin: 390, patrolMax: 500, patrolSpeed: 28, patrolPhase: 0.4, patrolWidth: 11 },
-  { route: "upper", name: "ORBIT", x: 620, y: 190, radius: 132, range: 0.36, speed: 0.96, phase: 1.1, baseAngle: 0.8, patrol: "orbit", orbitCx: 620, orbitCy: 190, orbitRadiusX: 75, orbitRadiusY: 42, patrolSpeed: 32, patrolPhase: 0.8, patrolWidth: 11 },
-  { route: "lower", name: "ELEVATOR", x: 820, y: 318, radius: 188, range: 0.38, speed: 0.58, phase: 2.1, baseAngle: Math.PI, patrol: "vertical", patrolMin: 270, patrolMax: 390, patrolSpeed: 22, patrolPhase: 1.2, patrolWidth: 11 },
-  { route: "lower", name: "DIAGONAL", x: 230, y: 430, radius: 148, range: 0.34, speed: 0.82, phase: 0.7, baseAngle: 0.25, patrol: "diagonal", patrolMin: 0, patrolMax: 1, patrolSpeed: 19, patrolPhase: 2.4, patrolWidth: 11 },
+  { route: "upper", name: "CROSSING", x: 430, y: 318, radius: 168, range: 0.42, speed: 0.72, phase: 0.2, baseAngle: -0.05, patrol: "horizontal", patrolMin: 390, patrolMax: 500, patrolSpeed: 28, patrolPhase: 0.4, patrolWidth: 11, alternateEvery: 8, direction: 1 },
+  { route: "upper", name: "ORBIT", x: 620, y: 190, radius: 132, range: 0.36, speed: 0.96, phase: 1.1, baseAngle: 0.8, patrol: "orbit", orbitCx: 620, orbitCy: 190, orbitRadiusX: 75, orbitRadiusY: 42, patrolSpeed: 32, patrolPhase: 0.8, patrolWidth: 11, alternateEvery: 6, direction: 1 },
+  { route: "lower", name: "ELEVATOR", x: 820, y: 318, radius: 188, range: 0.38, speed: 0.58, phase: 2.1, baseAngle: Math.PI, patrol: "vertical", patrolMin: 270, patrolMax: 390, patrolSpeed: 22, patrolPhase: 1.2, patrolWidth: 11, alternateEvery: 7, direction: -1 },
+  { route: "lower", name: "DIAGONAL", x: 230, y: 430, radius: 148, range: 0.34, speed: 0.82, phase: 0.7, baseAngle: 0.25, patrol: "diagonal", patrolMin: 0, patrolMax: 1, patrolSpeed: 19, patrolPhase: 2.4, patrolWidth: 11, alternateEvery: 9, direction: -1 },
 ];
 
 const upperHazards = [
@@ -520,13 +521,16 @@ function updateWindTokens(dt) {
 
 function getSentryAngle(sentry) {
   if (sentry.patrol === "orbit") {
+    const alternate = Math.floor(state.elapsed / sentry.alternateEvery) % 2 === 0 ? 1 : -1;
     return Math.atan2(
       sentry.y - sentry.orbitCy,
       sentry.x - sentry.orbitCx
-    ) + Math.PI * 0.5;
+    ) + Math.PI * 0.5 * alternate * sentry.direction;
   }
   if (sentry.patrol === "diagonal") {
-    return 0.25 + Math.sin(state.elapsed * sentry.speed + sentry.phase) * sentry.range;
+    const alternate = Math.floor(state.elapsed / sentry.alternateEvery) % 2 === 0 ? 1 : -1;
+    return sentry.baseAngle * sentry.direction * alternate +
+      Math.sin(state.elapsed * sentry.speed + sentry.patrolPhase) * sentry.range;
   }
   return sentry.baseAngle + Math.sin(state.elapsed * sentry.speed + sentry.phase) * sentry.range;
 }
@@ -537,8 +541,10 @@ function normalizeAngleDifference(angleA, angleB) {
 
 function updateSentryPatrols() {
   sentries.forEach((sentry) => {
+    const alternate = Math.floor(state.elapsed / sentry.alternateEvery) % 2 === 0 ? 1 : -1;
+    const phaseDirection = sentry.direction * alternate;
     const patrolPosition = Math.sin(
-      state.elapsed * sentry.patrolSpeed * 0.03 + sentry.patrolPhase
+      state.elapsed * sentry.patrolSpeed * 0.03 * phaseDirection + sentry.patrolPhase
     );
     const normalized = (patrolPosition + 1) / 2;
     if (sentry.patrol === "horizontal") {
@@ -601,6 +607,10 @@ function isPlayerDetected() {
   return sentries
     .filter((sentry) => sentry.route === route)
     .some((sentry) => pointInSentryZone(state.player.x, state.player.y, sentry));
+}
+
+function countSentryOverlaps(x, y) {
+  return sentries.filter((sentry) => pointInSentryZone(x, y, sentry)).length;
 }
 
 function getPrismTop(stalk) {
@@ -757,9 +767,12 @@ function getPrismBeam(stalk) {
 function drawSentryZones() {
   sentries.forEach((sentry, index) => {
     const angle = getSentryAngle(sentry);
+    const alternate = Math.floor(state.elapsed / sentry.alternateEvery) % 2;
     ctx.save();
 
-    ctx.fillStyle = "rgba(220, 92, 82, 0.12)";
+    ctx.fillStyle = alternate
+      ? "rgba(220, 92, 82, 0.16)"
+      : "rgba(220, 92, 82, 0.12)";
     ctx.beginPath();
     ctx.moveTo(sentry.x, sentry.y);
     ctx.arc(sentry.x, sentry.y, sentry.radius, angle - sentry.range, angle + sentry.range);
@@ -998,6 +1011,7 @@ function setReady() {
   state.elapsed = 0;
   state.challengeRemaining = state.challengeDuration;
   state.sentryDetected = false;
+  state.sentryOverlapCount = 0;
   state.prismBeamDetected = false;
   state.windTokensCollected = 0;
   state.shieldActive = false;
@@ -1063,6 +1077,7 @@ function update(dt) {
   updateCableTension(dt);
 
   state.sentryDetected = isPlayerDetected();
+  state.sentryOverlapCount = countSentryOverlaps(player.x, player.y);
   state.prismBeamDetected = prismStalks.some((stalk) => {
     const beam = getPrismBeam(stalk);
     return pointToSegmentDistance(
@@ -1436,6 +1451,10 @@ function render() {
   if (state.prismBeamDetected) {
     ctx.fillStyle = "#a9ffe8";
     ctx.fillText("LIGHT BEAM CONTACT", 16, 94);
+  }
+  if (state.sentryOverlapCount > 1) {
+    ctx.fillStyle = "#ff8068";
+    ctx.fillText(`DANGER OVERLAP x${state.sentryOverlapCount}`, 16, 112);
   }
 
   if (state.mode === GAME_STATE.READY) {

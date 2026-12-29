@@ -20,6 +20,7 @@ Controls:
 - Tokens stay constrained to their ledges and can be collected during gust movement
 - Falling debris can be absorbed by activating the timed F-key shield
 - Complete three linked periscope targets with their required rotations, then reach the final beacon within 90 seconds
+- Sentry patrols alternate direction and create overlapping danger zones
 - Explore the larger sky-whale dock with interconnected spine decks and hanging ledges
 - Red-marked danger ledges are hazardous route edges
 - Animated winch cables connect each rotating mechanism to its prism assembly
