@@ -19,7 +19,7 @@ Controls:
 - Periodic wind gusts push lightweight tokens across the upper ledges
 - Tokens stay constrained to their ledges and can be collected during gust movement
 - Falling debris can be absorbed by activating the timed F-key shield
-- Complete both lane targets and reach the final beacon within 90 seconds
+- Complete three linked periscope targets with their required rotations, then reach the final beacon within 90 seconds
 - Explore the larger sky-whale dock with interconnected spine decks and hanging ledges
 - Red-marked danger ledges are hazardous route edges
 - Animated winch cables connect each rotating mechanism to its prism assembly

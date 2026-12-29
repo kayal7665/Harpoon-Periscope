@@ -140,9 +140,10 @@ const exitBeacon = {
   radius: 34,
 };
 
-const dualTargets = [
-  { name: "UPPER TARGET", route: "upper", x: 820, y: 268, radius: 24, active: false },
-  { name: "LOWER TARGET", route: "lower", x: 190, y: 406, radius: 24, active: false },
+const periscopeTargets = [
+  { name: "AIM ONE", route: "upper", x: 820, y: 268, radius: 24, active: false, assembly: 0, requiredAngle: -0.48, tolerance: 0.12 },
+  { name: "AIM TWO", route: "lower", x: 190, y: 406, radius: 24, active: false, assembly: 1, requiredAngle: 0.48, tolerance: 0.12 },
+  { name: "JOIN BEAM", route: "upper", x: 548, y: 268, radius: 26, active: false, assembly: null, requiredA: -0.12, requiredB: 0.12, tolerance: 0.15 },
 ];
 
 let selectedAssembly = 0;
@@ -412,6 +413,19 @@ function drawWinchTether(winch) {
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+function isPeriscopeTargetAligned(target) {
+  if (target.assembly !== null) {
+    return Math.abs(
+      prismAssemblies[target.assembly].angle - target.requiredAngle
+    ) <= target.tolerance;
+  }
+
+  return (
+    Math.abs(prismAssemblies[0].angle - target.requiredA) <= target.tolerance &&
+    Math.abs(prismAssemblies[1].angle - target.requiredB) <= target.tolerance
+  );
 }
 
 function drawDockConnections() {
@@ -995,7 +1009,7 @@ function setReady() {
     token.x = token.baseX;
     token.collected = false;
   });
-  dualTargets.forEach((target) => {
+  periscopeTargets.forEach((target) => {
     target.active = false;
   });
   prismAssemblies.forEach((assembly) => {
@@ -1156,13 +1170,19 @@ function update(dt) {
     }
   });
 
-  dualTargets.forEach((target) => {
-    if (!target.active && circlesCollide(playerCircle, target, 6)) {
+  periscopeTargets.forEach((target, index) => {
+    const previousTargetActive = index === 0 || periscopeTargets[index - 1].active;
+    if (
+      !target.active &&
+      previousTargetActive &&
+      circlesCollide(playerCircle, target, 6) &&
+      isPeriscopeTargetAligned(target)
+    ) {
       target.active = true;
     }
   });
 
-  const allTargetsActive = dualTargets.every((target) => target.active);
+  const allTargetsActive = periscopeTargets.every((target) => target.active);
   if (allTargetsActive && circlesCollide(playerCircle, exitBeacon, 8)) {
     state.mode = GAME_STATE.COMPLETE;
   }
@@ -1259,7 +1279,7 @@ function drawTutorial() {
   ctx.font = "15px monospace";
   ctx.fillText("MOVE  WASD / ARROWS", panelX + 22, panelY + 28);
   ctx.fillText("ROTATE  A: Q/E  B: R/T", panelX + 22, panelY + 50);
-  ctx.fillText("Set both targets, then reach the gold beacon.", panelX + 22, panelY + 72);
+  ctx.fillText("Align three targets, then reach the gold beacon.", panelX + 22, panelY + 72);
   ctx.fillText("SHIELD  F", panelX + 22, panelY + 92);
 }
 
@@ -1288,8 +1308,8 @@ function drawExitBeacon() {
   ctx.restore();
 }
 
-function drawDualTargets() {
-  dualTargets.forEach((target) => {
+function drawPeriscopeTargets() {
+  periscopeTargets.forEach((target) => {
     const pulse = 5 + Math.sin(state.elapsed * 4 + target.x) * 3;
     ctx.save();
     ctx.strokeStyle = target.active
@@ -1309,7 +1329,14 @@ function drawDualTargets() {
     ctx.fill();
     ctx.textAlign = "center";
     ctx.font = "11px monospace";
-    ctx.fillText(target.active ? "SET" : "TARGET", target.x, target.y - target.radius - 10);
+    const requirement = target.assembly !== null
+      ? `${target.assembly === 0 ? "A" : "B"} ${target.requiredAngle > 0 ? "+" : "-"}`
+      : "A/B JOIN";
+    ctx.fillText(
+      target.active ? "SET" : requirement,
+      target.x,
+      target.y - target.radius - 10
+    );
     ctx.restore();
   });
 }
@@ -1340,7 +1367,7 @@ function render() {
     drawAssemblyTethers(winch);
   }
   drawExitBeacon();
-  drawDualTargets();
+  drawPeriscopeTargets();
   drawPrismBeams();
   for (let index = 0; index < prismStalks.length; index++) {
     drawPrismStalk(prismStalks[index], index);
@@ -1370,9 +1397,9 @@ function render() {
   );
   ctx.fillStyle = "#f6df8c";
   ctx.fillText(`WIND TOKENS ${state.windTokensCollected}/${windTokens.length}`, 16, 176);
-  const targetsSet = dualTargets.filter((target) => target.active).length;
-  ctx.fillStyle = targetsSet === dualTargets.length ? "#86e5bd" : "#f2c94c";
-  ctx.fillText(`DUAL TARGETS ${targetsSet}/${dualTargets.length}`, 16, 230);
+  const targetsSet = periscopeTargets.filter((target) => target.active).length;
+  ctx.fillStyle = targetsSet === periscopeTargets.length ? "#86e5bd" : "#f2c94c";
+  ctx.fillText(`PERISCOPE TARGETS ${targetsSet}/${periscopeTargets.length}`, 16, 230);
   const ledge = getPlayerLedge(state.player);
   ctx.fillStyle = ledge ? "#dff4ed" : "#9ab5bd";
   ctx.fillText(ledge ? "LEDGE CONTACT" : "AIRBORNE", 16, 194);
