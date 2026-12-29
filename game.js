@@ -13,6 +13,7 @@ const GAME_STATE = Object.freeze({
   RUNNING: "running",
   PAUSED: "paused",
   GAME_OVER: "gameOver",
+  COMPLETE: "complete",
 });
 
 const keys = new Set();
@@ -40,6 +41,7 @@ let state = {
   lastTime: 0,
   sentryDetected: false,
   prismBeamDetected: false,
+  tutorialDismissed: false,
   player: {
     x: WORLD.width / 2,
     y: WORLD.height / 2,
@@ -69,9 +71,15 @@ const prismStalks = [
 ];
 
 const sentries = [
-  { x: 430, y: 318, radius: 168, range: 0.42, speed: 0.72, phase: 0.2, baseAngle: -0.05 },
-  { x: 820, y: 318, radius: 188, range: 0.38, speed: 0.58, phase: 2.1, baseAngle: Math.PI },
+  { x: 430, y: 318, radius: 168, range: 0.42, speed: 0.72, phase: 0.2, baseAngle: -0.05, patrolAxis: "x", patrolMin: 390, patrolMax: 500, patrolSpeed: 28, patrolPhase: 0.4, patrolWidth: 11 },
+  { x: 820, y: 318, radius: 188, range: 0.38, speed: 0.58, phase: 2.1, baseAngle: Math.PI, patrolAxis: "y", patrolMin: 270, patrolMax: 390, patrolSpeed: 22, patrolPhase: 1.2, patrolWidth: 11 },
 ];
+
+const exitBeacon = {
+  x: 858,
+  y: 382,
+  radius: 34,
+};
 
 let selectedPrism = 0;
 let draggingPrism = false;
@@ -286,6 +294,38 @@ function normalizeAngleDifference(angleA, angleB) {
   return Math.atan2(Math.sin(angleA - angleB), Math.cos(angleA - angleB));
 }
 
+function updateSentryPatrols() {
+  sentries.forEach((sentry) => {
+    const patrolPosition = Math.sin(
+      state.elapsed * sentry.patrolSpeed * 0.03 + sentry.patrolPhase
+    );
+    const normalized = (patrolPosition + 1) / 2;
+    if (sentry.patrolAxis === "x") {
+      sentry.x = sentry.patrolMin + normalized * (sentry.patrolMax - sentry.patrolMin);
+    } else {
+      sentry.y = sentry.patrolMin + normalized * (sentry.patrolMax - sentry.patrolMin);
+    }
+  });
+}
+
+function circlesCollide(a, b, padding = 0) {
+  return Math.hypot(a.x - b.x, a.y - b.y) < a.radius + b.radius + padding;
+}
+
+function playerTouchesPlatform(player, platform) {
+  const bob = Math.sin(state.elapsed * 0.8 + platform.x * 0.01) * 2;
+  const left = platform.x;
+  const right = platform.x + platform.width;
+  const top = platform.y + bob;
+  const bottom = top + platform.height;
+  return (
+    player.x + player.width / 2 > left &&
+    player.x - player.width / 2 < right &&
+    player.y + player.height / 2 > top &&
+    player.y - player.height / 2 < bottom
+  );
+}
+
 function pointInSentryZone(x, y, sentry) {
   const dx = x - sentry.x;
   const dy = y - sentry.y;
@@ -434,12 +474,19 @@ function hasAny(keysPressed, keySet) {
 function setReady() {
   state.mode = GAME_STATE.READY;
   state.elapsed = 0;
+  state.sentryDetected = false;
+  state.prismBeamDetected = false;
+  state.tutorialDismissed = false;
   state.player.x = WORLD.width / 2;
   state.player.y = WORLD.height / 2;
 }
 
 function startGame() {
-  if (state.mode === GAME_STATE.READY || state.mode === GAME_STATE.GAME_OVER) {
+  if (
+    state.mode === GAME_STATE.READY ||
+    state.mode === GAME_STATE.GAME_OVER ||
+    state.mode === GAME_STATE.COMPLETE
+  ) {
     setReady();
   }
   state.mode = GAME_STATE.RUNNING;
@@ -459,6 +506,8 @@ function update(dt) {
   const player = state.player;
   let dx = 0;
   let dy = 0;
+
+  updateSentryPatrols();
 
   state.sentryDetected = isPlayerDetected();
   state.prismBeamDetected = prismStalks.some((stalk) => {
@@ -498,12 +547,41 @@ function update(dt) {
     const length = Math.hypot(dx, dy);
     dx /= length;
     dy /= length;
+    const previousX = player.x;
+    const previousY = player.y;
+
     player.x += dx * player.speed * dt;
+    if (player.x - player.width / 2 < 0 ||
+        player.x + player.width / 2 > WORLD.width ||
+        platforms.some((platform) => playerTouchesPlatform(player, platform))) {
+      player.x = previousX;
+    }
+
     player.y += dy * player.speed * dt;
+    if (player.y - player.height / 2 < 0 ||
+        player.y + player.height / 2 > WORLD.height ||
+        platforms.some((platform) => playerTouchesPlatform(player, platform))) {
+      player.y = previousY;
+    }
   }
 
   player.x = clamp(player.x, player.width / 2, WORLD.width - player.width / 2);
   player.y = clamp(player.y, player.height / 2, WORLD.height - player.height / 2);
+
+  const playerCircle = {
+    x: player.x,
+    y: player.y,
+    radius: player.width * 0.42,
+  };
+
+  if (sentries.some((sentry) => circlesCollide(playerCircle, sentry, 2))) {
+    state.mode = GAME_STATE.GAME_OVER;
+  }
+
+  if (circlesCollide(playerCircle, exitBeacon, 8)) {
+    state.mode = GAME_STATE.COMPLETE;
+  }
+
   state.elapsed += dt;
 }
 
@@ -580,6 +658,49 @@ function drawOverlay(title, subtitle) {
   ctx.fillText(subtitle, WORLD.width / 2, WORLD.height / 2 + 28);
 }
 
+function drawTutorial() {
+  const panelX = WORLD.width / 2 - 210;
+  const panelY = WORLD.height / 2 + 78;
+  ctx.fillStyle = "rgba(8, 17, 31, 0.88)";
+  roundedRect(ctx, panelX, panelY, 420, 82, 10);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(101, 197, 216, 0.65)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#dff8ff";
+  ctx.font = "15px monospace";
+  ctx.fillText("MOVE  WASD / ARROWS", panelX + 22, panelY + 28);
+  ctx.fillText("ROTATE  Q / E", panelX + 22, panelY + 50);
+  ctx.fillText("Dodge red sentries. Reach the gold beacon.", panelX + 22, panelY + 72);
+}
+
+function drawExitBeacon() {
+  const pulse = 6 + Math.sin(state.elapsed * 3) * 3;
+  ctx.save();
+  ctx.strokeStyle = "rgba(242, 201, 76, 0.65)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(exitBeacon.x, exitBeacon.y, exitBeacon.radius + pulse, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = "#f2c94c";
+  ctx.beginPath();
+  ctx.arc(exitBeacon.x, exitBeacon.y, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#08111f";
+  ctx.beginPath();
+  ctx.arc(exitBeacon.x, exitBeacon.y, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffe6a3";
+  ctx.font = "12px monospace";
+  ctx.fillText("EXIT", exitBeacon.x, exitBeacon.y - exitBeacon.radius - 8);
+  ctx.restore();
+}
+
 function render() {
   drawBackground();
   for (const platform of platforms) {
@@ -590,6 +711,7 @@ function render() {
   for (const winch of winches) {
     drawWinchTether(winch);
   }
+  drawExitBeacon();
   drawPrismBeams();
   for (let index = 0; index < prismStalks.length; index++) {
     drawPrismStalk(prismStalks[index], index);
@@ -616,10 +738,13 @@ function render() {
 
   if (state.mode === GAME_STATE.READY) {
     drawOverlay("HARPOON PERISCOPE", "Press Enter or Space to start");
+    drawTutorial();
   } else if (state.mode === GAME_STATE.PAUSED) {
     drawOverlay("PAUSED", "Press P to resume");
   } else if (state.mode === GAME_STATE.GAME_OVER) {
     drawOverlay("GAME OVER", "Press Enter or Space to restart");
+  } else if (state.mode === GAME_STATE.COMPLETE) {
+    drawOverlay("LEVEL COMPLETE", "Press Enter or Space to play again");
   }
 }
 
