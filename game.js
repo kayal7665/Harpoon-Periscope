@@ -29,6 +29,118 @@ let state = {
   },
 };
 
+const platforms = [
+  { x: 74, y: 384, width: 248, height: 22, type: "dock", posts: 4 },
+  { x: 382, y: 294, width: 176, height: 18, type: "ledge", posts: 2 },
+  { x: 646, y: 382, width: 238, height: 22, type: "dock", posts: 4 },
+  { x: 744, y: 208, width: 142, height: 18, type: "ledge", posts: 2 },
+  { x: 112, y: 168, width: 174, height: 18, type: "ledge", posts: 2 },
+];
+
+function roundedRect(context, x, y, width, height, radius) {
+  const r = Math.min(radius, width / 2, height / 2);
+  context.beginPath();
+  context.moveTo(x + r, y);
+  context.arcTo(x + width, y, x + width, y + height, r);
+  context.arcTo(x + width, y + height, x, y + height, r);
+  context.arcTo(x, y + height, x, y, r);
+  context.arcTo(x, y, x + width, y, r);
+  context.closePath();
+}
+
+function drawCloud(x, y, scale, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = "#d8f0f2";
+  ctx.beginPath();
+  ctx.arc(x, y, 24 * scale, Math.PI, 0);
+  ctx.arc(x + 31 * scale, y - 12 * scale, 31 * scale, Math.PI, 0);
+  ctx.arc(x + 68 * scale, y, 25 * scale, Math.PI, 0);
+  ctx.lineTo(x + 68 * scale, y + 16 * scale);
+  ctx.lineTo(x, y + 16 * scale);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawDistantIsland(x, y, width, height) {
+  ctx.fillStyle = "#193f52";
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.quadraticCurveTo(x + width * 0.12, y - height * 0.7, x + width * 0.34, y - height * 0.35);
+  ctx.quadraticCurveTo(x + width * 0.55, y - height, x + width * 0.72, y - height * 0.42);
+  ctx.quadraticCurveTo(x + width * 0.86, y - height * 0.68, x + width, y);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "#5c9d78";
+  ctx.beginPath();
+  ctx.moveTo(x + 8, y - 2);
+  ctx.quadraticCurveTo(x + width * 0.5, y - height * 0.72, x + width - 8, y - 2);
+  ctx.quadraticCurveTo(x + width * 0.5, y + 10, x + 8, y - 2);
+  ctx.fill();
+}
+
+function drawPlatform(platform) {
+  const bob = Math.sin(state.elapsed * 0.8 + platform.x * 0.01) * 2;
+  const x = platform.x;
+  const y = platform.y + bob;
+  const width = platform.width;
+  const height = platform.height;
+
+  ctx.save();
+  ctx.shadowColor = "rgba(4, 18, 29, 0.32)";
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 8;
+  roundedRect(ctx, x, y, width, height, 5);
+  ctx.fillStyle = platform.type === "dock" ? "#8d6847" : "#7290a0";
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = platform.type === "dock" ? "#c49a69" : "#b6ccd3";
+  ctx.fillRect(x + 4, y + 3, width - 8, 4);
+  ctx.fillStyle = "#d4b27e";
+  ctx.fillRect(x + 8, y + 8, width - 16, 3);
+
+  ctx.strokeStyle = "rgba(38, 48, 51, 0.7)";
+  ctx.lineWidth = 2;
+  for (let px = x + 20; px < x + width - 10; px += 36) {
+    ctx.beginPath();
+    ctx.moveTo(px, y + 1);
+    ctx.lineTo(px, y + height - 2);
+    ctx.stroke();
+  }
+
+  if (platform.posts) {
+    const spacing = (width - 28) / (platform.posts - 1);
+    for (let i = 0; i < platform.posts; i++) {
+      const px = x + 14 + spacing * i;
+      ctx.fillStyle = "#5f4a36";
+      ctx.fillRect(px - 5, y + height - 2, 10, 54);
+      ctx.fillStyle = "#806145";
+      ctx.fillRect(px - 3, y + height - 2, 3, 54);
+    }
+  }
+
+  if (platform.type === "ledge") {
+    ctx.fillStyle = "#718d91";
+    ctx.beginPath();
+    ctx.moveTo(x + 18, y + height);
+    ctx.quadraticCurveTo(x + 36, y + height + 46, x + width * 0.28, y + height + 54);
+    ctx.quadraticCurveTo(x + width * 0.5, y + height + 70, x + width * 0.68, y + height + 48);
+    ctx.quadraticCurveTo(x + width - 25, y + height + 38, x + width - 12, y + height);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#9bb2aa";
+    ctx.beginPath();
+    ctx.moveTo(x + 28, y + height);
+    ctx.quadraticCurveTo(x + width * 0.5, y + height + 28, x + width - 24, y + height);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
@@ -81,21 +193,47 @@ function update(dt) {
 }
 
 function drawBackground() {
-  ctx.fillStyle = "#08263a";
+  const sky = ctx.createLinearGradient(0, 0, 0, WORLD.height);
+  sky.addColorStop(0, "#102d47");
+  sky.addColorStop(0.58, "#3d7182");
+  sky.addColorStop(1, "#79a99a");
+  ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
-  ctx.strokeStyle = "rgba(101, 197, 216, 0.12)";
-  ctx.lineWidth = 1;
-  for (let x = 40; x < WORLD.width; x += 40) {
+  ctx.fillStyle = "rgba(244, 224, 170, 0.9)";
+  ctx.beginPath();
+  ctx.arc(804, 82, 38, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255, 244, 197, 0.18)";
+  ctx.beginPath();
+  ctx.arc(804, 82, 58, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawCloud(48, 82, 0.9, 0.72);
+  drawCloud(250, 118, 0.58, 0.52);
+  drawCloud(506, 66, 1.05, 0.68);
+  drawCloud(820, 148, 0.62, 0.42);
+
+  drawDistantIsland(0, 430, 190, 86);
+  drawDistantIsland(770, 430, 190, 92);
+  drawDistantIsland(568, 438, 118, 62);
+
+  const sea = ctx.createLinearGradient(0, 420, 0, WORLD.height);
+  sea.addColorStop(0, "rgba(54, 128, 139, 0.48)");
+  sea.addColorStop(1, "rgba(8, 45, 67, 0.95)");
+  ctx.fillStyle = sea;
+  ctx.fillRect(0, 420, WORLD.width, 120);
+
+  ctx.strokeStyle = "rgba(202, 239, 232, 0.38)";
+  ctx.lineWidth = 2;
+  for (let y = 438; y < WORLD.height; y += 24) {
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, WORLD.height);
-    ctx.stroke();
-  }
-  for (let y = 40; y < WORLD.height; y += 40) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(WORLD.width, y);
+    const offset = Math.sin(state.elapsed * 0.9 + y) * 8;
+    for (let x = -20; x <= WORLD.width + 20; x += 28) {
+      const wave = Math.sin(x * 0.035 + state.elapsed * 1.3 + y) * 3;
+      if (x === -20) ctx.moveTo(x + offset, y + wave);
+      else ctx.lineTo(x + offset, y + wave);
+    }
     ctx.stroke();
   }
 }
@@ -129,6 +267,9 @@ function drawOverlay(title, subtitle) {
 
 function render() {
   drawBackground();
+  for (const platform of platforms) {
+    drawPlatform(platform);
+  }
   drawPlayer();
 
   ctx.fillStyle = "#dff8ff";
