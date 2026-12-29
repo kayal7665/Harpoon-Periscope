@@ -53,6 +53,7 @@ let state = {
   shieldHits: 0,
   challengeDuration: 90,
   challengeRemaining: 90,
+  loseReason: "",
   route: "upper",
   tutorialDismissed: false,
   player: {
@@ -1093,6 +1094,7 @@ function setReady() {
   state.elapsed = 0;
   generateWindSchedule();
   state.challengeRemaining = state.challengeDuration;
+  state.loseReason = "";
   state.sentryDetected = false;
   state.sentryOverlapCount = 0;
   state.prismBeamDetected = false;
@@ -1146,6 +1148,12 @@ function togglePause() {
   }
 }
 
+function endChallenge(reason) {
+  if (state.mode !== GAME_STATE.RUNNING) return;
+  state.loseReason = reason;
+  state.mode = GAME_STATE.GAME_OVER;
+}
+
 function update(dt) {
   const player = state.player;
   let dx = 0;
@@ -1153,7 +1161,7 @@ function update(dt) {
 
   state.challengeRemaining = Math.max(0, state.challengeRemaining - dt);
   if (state.challengeRemaining <= 0) {
-    state.mode = GAME_STATE.GAME_OVER;
+    endChallenge("TIME EXPIRED");
   }
 
   updateSentryPatrols();
@@ -1251,13 +1259,13 @@ function update(dt) {
       .some((sentry) => circlesCollide(playerCircle, sentry, 2)) ||
     activeHazards.some((hazard) => circlesCollide(playerCircle, hazard, 0))
   ) {
-    state.mode = GAME_STATE.GAME_OVER;
+    endChallenge("SENTRY OR HAZARD CONTACT");
   }
 
   if (platforms.some((platform) =>
     platform.type === "danger" && playerTouchesPlatform(player, platform)
   )) {
-    state.mode = GAME_STATE.GAME_OVER;
+    endChallenge("DANGER LEDGE");
   }
 
   fallingHazards.forEach((hazard) => {
@@ -1268,7 +1276,7 @@ function update(dt) {
         state.shieldHits += 1;
       }
     } else {
-      state.mode = GAME_STATE.GAME_OVER;
+      endChallenge("FALLING DEBRIS");
     }
   });
 
@@ -1372,6 +1380,24 @@ function drawOverlay(title, subtitle) {
   ctx.fillStyle = "#65c5d8";
   ctx.font = "20px Arial";
   ctx.fillText(subtitle, WORLD.width / 2, WORLD.height / 2 + 28);
+}
+
+function drawChallengeSummary() {
+  const targetCount = periscopeTargets.filter((target) => target.active).length;
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#b8dce1";
+  ctx.font = "16px monospace";
+  ctx.fillText(
+    `Targets ${targetCount}/${periscopeTargets.length}  |  Escorts ${state.escortedTokens}/${windTokens.length}`,
+    WORLD.width / 2,
+    WORLD.height / 2 + 58
+  );
+  ctx.fillStyle = "#86e5bd";
+  ctx.fillText(
+    `Time remaining ${state.challengeRemaining.toFixed(1)}s`,
+    WORLD.width / 2,
+    WORLD.height / 2 + 82
+  );
 }
 
 function drawTutorial() {
@@ -1570,13 +1596,14 @@ function render() {
   } else if (state.mode === GAME_STATE.PAUSED) {
     drawOverlay("PAUSED", "Press P to resume");
   } else if (state.mode === GAME_STATE.GAME_OVER) {
-    const timedOut = state.challengeRemaining <= 0;
     drawOverlay(
-      timedOut ? "TIME EXPIRED" : "GAME OVER",
+      state.loseReason || "GAME OVER",
       "Press Enter or Space to restart"
     );
+    drawChallengeSummary();
   } else if (state.mode === GAME_STATE.COMPLETE) {
     drawOverlay("LEVEL COMPLETE", "Press Enter or Space to play again");
+    drawChallengeSummary();
   }
 }
 
