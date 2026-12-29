@@ -38,6 +38,8 @@ let state = {
   mode: GAME_STATE.READY,
   elapsed: 0,
   lastTime: 0,
+  sentryDetected: false,
+  prismBeamDetected: false,
   player: {
     x: WORLD.width / 2,
     y: WORLD.height / 2,
@@ -64,6 +66,11 @@ const prismStalks = [
   { x: 336, y: 292, height: 62, phase: 0.1, angle: 0 },
   { x: 532, y: 418, height: 48, phase: 1.2, angle: 0 },
   { x: 798, y: 206, height: 74, phase: 2.1, angle: 0 },
+];
+
+const sentries = [
+  { x: 430, y: 318, radius: 168, range: 0.42, speed: 0.72, phase: 0.2, baseAngle: -0.05 },
+  { x: 820, y: 318, radius: 188, range: 0.38, speed: 0.58, phase: 2.1, baseAngle: Math.PI },
 ];
 
 let selectedPrism = 0;
@@ -271,6 +278,152 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+function getSentryAngle(sentry) {
+  return sentry.baseAngle + Math.sin(state.elapsed * sentry.speed + sentry.phase) * sentry.range;
+}
+
+function normalizeAngleDifference(angleA, angleB) {
+  return Math.atan2(Math.sin(angleA - angleB), Math.cos(angleA - angleB));
+}
+
+function pointInSentryZone(x, y, sentry) {
+  const dx = x - sentry.x;
+  const dy = y - sentry.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance > sentry.radius) return false;
+
+  const pointAngle = Math.atan2(dy, dx);
+  return Math.abs(normalizeAngleDifference(pointAngle, getSentryAngle(sentry))) <= sentry.range;
+}
+
+function isPlayerDetected() {
+  return sentries.some((sentry) => pointInSentryZone(state.player.x, state.player.y, sentry));
+}
+
+function getPrismTop(stalk) {
+  const sway = Math.sin(state.elapsed * 0.9 + stalk.phase) * 3;
+  return {
+    x: stalk.x + sway,
+    y: stalk.y - stalk.height,
+  };
+}
+
+function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared === 0) return Math.hypot(px - x1, py - y1);
+
+  const t = clamp(((px - x1) * dx + (py - y1) * dy) / lengthSquared, 0, 1);
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function getPrismBeam(stalk) {
+  const top = getPrismTop(stalk);
+  const direction = -Math.PI / 2 + stalk.angle;
+  const length = 320;
+  return {
+    x1: top.x,
+    y1: top.y,
+    x2: top.x + Math.cos(direction) * length,
+    y2: top.y + Math.sin(direction) * length,
+  };
+}
+
+function drawSentryZones() {
+  sentries.forEach((sentry, index) => {
+    const angle = getSentryAngle(sentry);
+    ctx.save();
+
+    ctx.fillStyle = "rgba(220, 92, 82, 0.12)";
+    ctx.beginPath();
+    ctx.moveTo(sentry.x, sentry.y);
+    ctx.arc(sentry.x, sentry.y, sentry.radius, angle - sentry.range, angle + sentry.range);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(244, 130, 112, 0.72)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 7]);
+    ctx.beginPath();
+    ctx.moveTo(sentry.x, sentry.y);
+    ctx.lineTo(
+      sentry.x + Math.cos(angle - sentry.range) * sentry.radius,
+      sentry.y + Math.sin(angle - sentry.range) * sentry.radius
+    );
+    ctx.moveTo(sentry.x, sentry.y);
+    ctx.lineTo(
+      sentry.x + Math.cos(angle + sentry.range) * sentry.radius,
+      sentry.y + Math.sin(angle + sentry.range) * sentry.radius
+    );
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#e4f2ef";
+    ctx.beginPath();
+    ctx.arc(sentry.x, sentry.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#b94e43";
+    ctx.beginPath();
+    ctx.arc(sentry.x, sentry.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(255, 220, 212, 0.9)";
+    ctx.font = "12px monospace";
+    ctx.fillText(`SENTRY ${index + 1}`, sentry.x, sentry.y - 16);
+    ctx.restore();
+  });
+}
+
+function drawPrismBeams() {
+  prismStalks.forEach((stalk) => {
+    const beam = getPrismBeam(stalk);
+    ctx.save();
+    ctx.strokeStyle = "rgba(169, 255, 231, 0.9)";
+    ctx.lineWidth = 5;
+    ctx.shadowColor = "#8fffe2";
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.moveTo(beam.x1, beam.y1);
+    ctx.lineTo(beam.x2, beam.y2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(234, 255, 248, 0.95)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(beam.x1, beam.y1);
+    ctx.lineTo(beam.x2, beam.y2);
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
+function drawSafeCorridors() {
+  const routeYs = [250, 470];
+
+  routeYs.forEach((routeY) => {
+    let segmentStart = null;
+    ctx.save();
+    ctx.strokeStyle = "rgba(119, 230, 184, 0.72)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([4, 10]);
+
+    ctx.beginPath();
+    for (let x = 10; x <= WORLD.width + 10; x += 12) {
+      const safe = !sentries.some((sentry) => pointInSentryZone(x, routeY, sentry));
+      if (safe && segmentStart === null) segmentStart = x;
+      if ((!safe || x > WORLD.width) && segmentStart !== null) {
+        ctx.moveTo(segmentStart, routeY);
+        ctx.lineTo(x - 12, routeY);
+        segmentStart = null;
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
 function hasAny(keysPressed, keySet) {
   for (const key of keySet) {
     if (keysPressed.has(key)) return true;
@@ -306,6 +459,19 @@ function update(dt) {
   const player = state.player;
   let dx = 0;
   let dy = 0;
+
+  state.sentryDetected = isPlayerDetected();
+  state.prismBeamDetected = prismStalks.some((stalk) => {
+    const beam = getPrismBeam(stalk);
+    return pointToSegmentDistance(
+      player.x,
+      player.y,
+      beam.x1,
+      beam.y1,
+      beam.x2,
+      beam.y2
+    ) < 22;
+  });
 
   const prismRotation = 1.2 * dt;
   if (keys.has("KeyQ")) {
@@ -419,9 +585,12 @@ function render() {
   for (const platform of platforms) {
     drawPlatform(platform);
   }
+  drawSafeCorridors();
+  drawSentryZones();
   for (const winch of winches) {
     drawWinchTether(winch);
   }
+  drawPrismBeams();
   for (let index = 0; index < prismStalks.length; index++) {
     drawPrismStalk(prismStalks[index], index);
   }
@@ -434,6 +603,16 @@ function render() {
   ctx.fillStyle = "#b4dbe1";
   ctx.font = "14px monospace";
   ctx.fillText("PRISM: Q / E  |  MOUSE DRAG", 16, 50);
+  ctx.fillStyle = state.sentryDetected ? "#ff9a82" : "#86e5bd";
+  ctx.fillText(
+    state.sentryDetected ? "SENTRY ALERT" : "SAFE FROM SENTRY ZONES",
+    16,
+    72
+  );
+  if (state.prismBeamDetected) {
+    ctx.fillStyle = "#a9ffe8";
+    ctx.fillText("LIGHT BEAM CONTACT", 16, 94);
+  }
 
   if (state.mode === GAME_STATE.READY) {
     drawOverlay("HARPOON PERISCOPE", "Press Enter or Space to start");

@@ -8,3 +8,5 @@ Controls:
 - P: pause/resume
 - Q / E: rotate the selected prism stalk
 - Mouse drag: select and aim a nearby prism stalk
+- Prism beams and animated sentry zones show detected/clear routes
+- Green dashed marks identify safe corridor segments outside active sentry zones
