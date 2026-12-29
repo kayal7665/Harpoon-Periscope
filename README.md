@@ -5,6 +5,7 @@ Open `index.html` in a browser to run the canvas foundation.
 Controls:
 - Arrow keys or WASD: move
 - Enter or Space: start/restart
+- X: restart immediately
 - P: pause/resume
 - Q / E: rotate Assembly A
 - R / T: rotate Assembly B
@@ -19,7 +20,7 @@ Controls:
 - Periodic wind gusts push lightweight tokens across the upper ledges
 - Tokens stay constrained to their ledges and can be collected during gust movement
 - Falling debris can be absorbed by activating the timed F-key shield
-- Complete three linked periscope targets with their required rotations, then reach the final beacon within 90 seconds
+- Complete three linked periscope targets with their required rotations, then reach the final beacon within 105 seconds
 - Sentry patrols alternate direction and create overlapping danger zones
 - Wind gusts now arrive at randomized intervals with unpredictable strength and duration
 - Cable tension and snapping now invalidate linked prism targets
@@ -31,3 +32,5 @@ Controls:
 - Animated winch cables connect each rotating mechanism to its prism assembly
 - Cables build tension at their rotation limits or during rapid input
 - Overstressed cables snap briefly, lock their assembly, and recover automatically
+- Synthesized sound cues indicate starts, target captures, shields, snaps, wins, and losses
+- On-screen controls provide start, pause, restart, and sound mute actions

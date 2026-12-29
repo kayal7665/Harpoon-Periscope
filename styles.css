@@ -20,6 +20,7 @@ body {
 .game-shell {
   width: min(960px, 100vw);
   aspect-ratio: 16 / 9;
+  position: relative;
 }
 
 canvas {
@@ -29,4 +30,30 @@ canvas {
   background: #08263a;
   border: 2px solid #65c5d8;
   image-rendering: auto;
+}
+
+.game-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 6px;
+  z-index: 2;
+}
+
+.game-controls button {
+  border: 1px solid rgba(101, 197, 216, 0.72);
+  border-radius: 5px;
+  padding: 7px 10px;
+  background: rgba(8, 17, 31, 0.88);
+  color: #dff8ff;
+  font: 700 12px Arial, sans-serif;
+  cursor: pointer;
+}
+
+.game-controls button:hover,
+.game-controls button:focus-visible {
+  background: #17384a;
+  outline: 2px solid #f2c94c;
+  outline-offset: 1px;
 }

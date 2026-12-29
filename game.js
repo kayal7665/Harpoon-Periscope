@@ -36,6 +36,7 @@ const CONTROLLED_KEYS = new Set([
   "KeyR",
   "KeyT",
   "KeyF",
+  "KeyX",
 ]);
 
 let state = {
@@ -51,9 +52,11 @@ let state = {
   shieldTime: 0,
   shieldCooldown: 0,
   shieldHits: 0,
-  challengeDuration: 90,
-  challengeRemaining: 90,
+  challengeDuration: 105,
+  challengeRemaining: 105,
   loseReason: "",
+  transitionTime: 0,
+  previousMode: "ready",
   route: "upper",
   tutorialDismissed: false,
   player: {
@@ -64,6 +67,30 @@ let state = {
     speed: 240,
   },
 };
+
+let audioContext = null;
+let soundMuted = false;
+
+function playSound(frequency, duration = 0.08, volume = 0.04, type = "sine") {
+  if (soundMuted) return;
+  try {
+    if (!audioContext) {
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+    gain.gain.setValueAtTime(volume, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + duration);
+  } catch (_error) {
+    // Browsers may block audio until a user gesture.
+  }
+}
 
 const platforms = [
   { x: 42, y: 420, width: 220, height: 24, type: "dock", posts: 5, name: "Tide Root" },
@@ -585,6 +612,7 @@ function updateWindTokens(dt) {
       ) {
         token.escorted = true;
         state.escortedTokens += 1;
+        playSound(520 + state.escortedTokens * 35, 0.1, 0.035, "triangle");
       }
   });
 }
@@ -722,6 +750,7 @@ function activateShield() {
   ) {
     state.shieldActive = true;
     state.shieldTime = 3;
+    playSound(620, 0.14, 0.04, "sine");
   }
 }
 
@@ -755,6 +784,7 @@ function updateCableTension(dt) {
       assembly.recoveryTime = 3.5;
       assembly.angle = 0;
       assembly.precisionLock = false;
+      playSound(90, 0.28, 0.07, "square");
       periscopeTargets.forEach((target) => {
         if (
           target.assembly === prismAssemblies.indexOf(assembly) ||
@@ -1137,6 +1167,8 @@ function startGame() {
   }
   state.mode = GAME_STATE.RUNNING;
   state.lastTime = performance.now();
+  state.transitionTime = 0.6;
+  playSound(330, 0.12, 0.05, "triangle");
 }
 
 function togglePause() {
@@ -1152,6 +1184,8 @@ function endChallenge(reason) {
   if (state.mode !== GAME_STATE.RUNNING) return;
   state.loseReason = reason;
   state.mode = GAME_STATE.GAME_OVER;
+  state.transitionTime = 0.8;
+  playSound(110, 0.45, 0.07, "sawtooth");
 }
 
 function update(dt) {
@@ -1289,6 +1323,7 @@ function update(dt) {
       isPeriscopeTargetAligned(target)
     ) {
       target.active = true;
+      playSound(440 + index * 110, 0.18, 0.05, "triangle");
       if (target.assembly !== null) {
         prismAssemblies[target.assembly].precisionLock = true;
       } else {
@@ -1303,6 +1338,8 @@ function update(dt) {
   const allTokensEscorted = state.escortedTokens === windTokens.length;
   if (allTargetsActive && allTokensEscorted && circlesCollide(playerCircle, exitBeacon, 8)) {
     state.mode = GAME_STATE.COMPLETE;
+    state.transitionTime = 0.8;
+    playSound(660, 0.35, 0.06, "triangle");
   }
 
   state.elapsed += dt;
@@ -1380,6 +1417,32 @@ function drawOverlay(title, subtitle) {
   ctx.fillStyle = "#65c5d8";
   ctx.font = "20px Arial";
   ctx.fillText(subtitle, WORLD.width / 2, WORLD.height / 2 + 28);
+}
+
+function drawHudFrame() {
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 17, 31, 0.72)";
+  roundedRect(ctx, 8, 8, 230, 218, 8);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(101, 197, 216, 0.38)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  const remainingRatio = clamp(state.challengeRemaining / state.challengeDuration, 0, 1);
+  ctx.fillStyle = remainingRatio < 0.25 ? "#ff8068" : "#65c5d8";
+  ctx.fillRect(16, 28, 214 * remainingRatio, 5);
+
+  const targetsSet = periscopeTargets.filter((target) => target.active).length;
+  ctx.fillStyle = "#86e5bd";
+  ctx.fillRect(16, 216, 214 * (targetsSet / periscopeTargets.length), 4);
+  ctx.restore();
+}
+
+function drawTransitionFade() {
+  if (state.transitionTime <= 0) return;
+  const fade = Math.min(1, state.transitionTime);
+  ctx.fillStyle = `rgba(8, 17, 31, ${fade * 0.28})`;
+  ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 }
 
 function drawChallengeSummary() {
@@ -1479,6 +1542,7 @@ function drawPeriscopeTargets() {
 
 function render() {
   drawBackground();
+  drawHudFrame();
   ctx.save();
   ctx.textAlign = "right";
   ctx.fillStyle = "rgba(185, 225, 232, 0.72)";
@@ -1605,6 +1669,7 @@ function render() {
     drawOverlay("LEVEL COMPLETE", "Press Enter or Space to play again");
     drawChallengeSummary();
   }
+  drawTransitionFade();
 }
 
 function gameLoop(timestamp) {
@@ -1614,6 +1679,7 @@ function gameLoop(timestamp) {
 
   const dt = Math.min((timestamp - state.lastTime) / 1000, 0.05);
   state.lastTime = timestamp;
+  state.transitionTime = Math.max(0, state.transitionTime - dt);
 
   if (state.mode === GAME_STATE.RUNNING) {
     update(dt);
@@ -1641,6 +1707,13 @@ window.addEventListener("keydown", (event) => {
   }
   if (event.code === "KeyF") {
     activateShield();
+  }
+  if (event.code === "KeyX") {
+    setReady();
+    state.mode = GAME_STATE.RUNNING;
+    state.lastTime = performance.now();
+    state.transitionTime = 0.6;
+    playSound(280, 0.1, 0.04, "triangle");
   }
 });
 
@@ -1730,6 +1803,27 @@ window.addEventListener("blur", () => {
   if (state.mode === GAME_STATE.RUNNING) {
     state.mode = GAME_STATE.PAUSED;
   }
+});
+
+const startButton = document.getElementById("startButton");
+const pauseButton = document.getElementById("pauseButton");
+const restartButton = document.getElementById("restartButton");
+const soundButton = document.getElementById("soundButton");
+
+startButton?.addEventListener("click", startGame);
+pauseButton?.addEventListener("click", togglePause);
+restartButton?.addEventListener("click", () => {
+  setReady();
+  state.mode = GAME_STATE.RUNNING;
+  state.lastTime = performance.now();
+  state.transitionTime = 0.6;
+  playSound(280, 0.1, 0.04, "triangle");
+});
+soundButton?.addEventListener("click", () => {
+  soundMuted = !soundMuted;
+  soundButton.textContent = soundMuted ? "Sound: Off" : "Sound: On";
+  soundButton.setAttribute("aria-pressed", String(soundMuted));
+  if (!soundMuted) playSound(520, 0.08, 0.035, "triangle");
 });
 
 setReady();
