@@ -2,6 +2,8 @@
 
 Open `index.html` in a browser to run the canvas foundation.
 
+Before starting, Level 1 shows an on-board briefing covering movement, prism controls, shield use, objectives, hazards, pause, and restart actions.
+
 Level 1: Sky-Whale Dock starts at a safe lower dock and continues in Running mode.
 
 Controls:

@@ -1473,24 +1473,49 @@ function drawChallengeSummary() {
 }
 
 function drawTutorial() {
-  const panelX = WORLD.width / 2 - 210;
-  const panelY = WORLD.height / 2 + 78;
+  const panelX = 250;
+  const panelY = 82;
+  const panelWidth = 460;
+  const panelHeight = 348;
+
   ctx.fillStyle = "rgba(8, 17, 31, 0.88)";
-  roundedRect(ctx, panelX, panelY, 420, 96, 10);
+  roundedRect(ctx, panelX, panelY, panelWidth, panelHeight, 12);
   ctx.fill();
   ctx.strokeStyle = "rgba(101, 197, 216, 0.65)";
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 2;
   ctx.stroke();
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#dff8ff";
-  ctx.font = "15px monospace";
-  ctx.fillText("MOVE  WASD / ARROWS", panelX + 22, panelY + 28);
-  ctx.fillText("ROTATE  A: Q/E  B: R/T", panelX + 22, panelY + 50);
-  ctx.fillText("Escort every token, align targets, then exit.", panelX + 22, panelY + 72);
-  ctx.fillText("SHIELD  F", panelX + 22, panelY + 92);
+  ctx.font = "700 24px monospace";
+  ctx.fillText("LEVEL 1  -  SKY-WHALE DOCK", panelX + 22, panelY + 34);
+
+  ctx.fillStyle = "#65c5d8";
+  ctx.font = "700 15px monospace";
+  ctx.fillText("HOW TO PLAY", panelX + 22, panelY + 66);
+  ctx.fillStyle = "#dff8ff";
+  ctx.font = "14px monospace";
+  ctx.fillText("WASD / Arrow keys - Move", panelX + 22, panelY + 92);
+  ctx.fillText("Q / E - Rotate Prism Assembly A", panelX + 22, panelY + 116);
+  ctx.fillText("R / T - Rotate Prism Assembly B", panelX + 22, panelY + 140);
+  ctx.fillText("F - Activate timed shield", panelX + 22, panelY + 164);
+  ctx.fillText("P - Pause / Resume", panelX + 22, panelY + 188);
+  ctx.fillText("Mouse drag - Select and aim a prism", panelX + 22, panelY + 212);
+
   ctx.fillStyle = "#f2c94c";
-  ctx.fillText("LEVEL 1  -  SKY-WHALE DOCK", panelX + 22, panelY - 12);
+  ctx.font = "700 15px monospace";
+  ctx.fillText("LEVEL OBJECTIVE", panelX + 22, panelY + 244);
+  ctx.fillStyle = "#dff8ff";
+  ctx.font = "13px monospace";
+  ctx.fillText("Escort all six tokens through the safe corridors.", panelX + 22, panelY + 268);
+  ctx.fillText("Align the three prism targets, then reach the gold exit.", panelX + 22, panelY + 292);
+
+  ctx.fillStyle = "#ff9a82";
+  ctx.fillText("Avoid sentries, red ledges, falling debris and cable snaps.", panelX + 22, panelY + 316);
+
+  ctx.fillStyle = "#f2c94c";
+  ctx.font = "700 14px monospace";
+  ctx.fillText("PRESS START, ENTER, OR SPACE", panelX + 22, panelY + 340);
 }
 
 function drawExitBeacon() {
@@ -1666,7 +1691,6 @@ function render() {
   }
 
   if (state.mode === GAME_STATE.READY) {
-    drawOverlay("HARPOON PERISCOPE", "Press Enter or Space to start");
     drawTutorial();
   } else if (state.mode === GAME_STATE.PAUSED) {
     drawOverlay("PAUSED", "Press P to resume");
