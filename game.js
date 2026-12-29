@@ -74,8 +74,8 @@ const prismStalks = [
 ];
 
 const prismAssemblies = [
-  { name: "Assembly A", angle: 0, minAngle: -0.75, maxAngle: 0.75 },
-  { name: "Assembly B", angle: 0, minAngle: -0.75, maxAngle: 0.75 },
+  { name: "Assembly A", angle: 0, previousAngle: 0, angularVelocity: 0, minAngle: -0.75, maxAngle: 0.75, tension: 0, snapped: false, recoveryTime: 0 },
+  { name: "Assembly B", angle: 0, previousAngle: 0, angularVelocity: 0, minAngle: -0.75, maxAngle: 0.75, tension: 0, snapped: false, recoveryTime: 0 },
 ];
 
 const sentries = [
@@ -399,12 +399,47 @@ function getPrismTop(stalk) {
   };
 }
 
+function updateCableTension(dt) {
+  prismAssemblies.forEach((assembly) => {
+    assembly.angularVelocity = (assembly.angle - assembly.previousAngle) / Math.max(dt, 0.001);
+    assembly.previousAngle = assembly.angle;
+
+    if (assembly.snapped) {
+      assembly.recoveryTime -= dt;
+      assembly.tension = 100;
+      if (assembly.recoveryTime <= 0) {
+        assembly.snapped = false;
+        assembly.tension = 18;
+        assembly.angle = 0;
+      }
+      return;
+    }
+
+    const limitDistance = Math.max(
+      assembly.maxAngle - assembly.angle,
+      assembly.angle - assembly.minAngle
+    );
+    const nearLimit = 1 - clamp(limitDistance / 0.75, 0, 1);
+    const motionStress = clamp(Math.abs(assembly.angularVelocity) * 0.02, 0, 28);
+    assembly.tension += (nearLimit * 42 + motionStress - 8) * dt;
+    assembly.tension = clamp(assembly.tension, 0, 100);
+
+    if (assembly.tension >= 100) {
+      assembly.snapped = true;
+      assembly.recoveryTime = 2.5;
+      assembly.angle = 0;
+    }
+  });
+}
+
 function drawAssemblyTethers(winch) {
   const assemblyStalks = prismStalks.filter((stalk) => stalk.assembly === winch.assembly);
   if (assemblyStalks.length === 0) return;
 
   const reelX = winch.x + 16;
   const reelY = winch.y + 5;
+  const assembly = prismAssemblies[winch.assembly];
+  const tensionRatio = assembly.tension / 100;
 
   assemblyStalks.forEach((stalk, index) => {
     const top = getPrismTop(stalk);
@@ -414,14 +449,29 @@ function drawAssemblyTethers(winch) {
     const controlX = reelX + (targetX - reelX) * 0.5 + (index % 2 ? 18 : -18);
 
     ctx.save();
-    ctx.strokeStyle = "rgba(48, 79, 82, 0.92)";
+    ctx.strokeStyle = assembly.snapped
+      ? "rgba(255, 126, 91, 0.95)"
+      : `rgba(${48 + tensionRatio * 180}, ${79 + tensionRatio * 35}, 82, 0.92)`;
     ctx.lineWidth = 3;
+    ctx.setLineDash(assembly.snapped ? [5, 6] : []);
+    if (assembly.snapped) {
+      ctx.beginPath();
+      ctx.moveTo(reelX, reelY);
+      ctx.lineTo(reelX + (targetX - reelX) * 0.44, reelY + (targetY - reelY) * 0.44);
+      ctx.moveTo(reelX + (targetX - reelX) * 0.56, reelY + (targetY - reelY) * 0.56);
+      ctx.lineTo(targetX, targetY);
+      ctx.stroke();
+    } else {
     ctx.beginPath();
     ctx.moveTo(reelX, reelY);
     ctx.quadraticCurveTo(controlX, reelY + (targetY - reelY) * 0.45, targetX, targetY);
     ctx.stroke();
+    }
+    ctx.setLineDash([]);
 
-    ctx.strokeStyle = "rgba(197, 228, 221, 0.72)";
+    ctx.strokeStyle = tensionRatio > 0.7
+      ? "rgba(255, 183, 116, 0.9)"
+      : "rgba(197, 228, 221, 0.72)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(reelX, reelY - 3);
@@ -614,6 +664,14 @@ function setReady() {
   state.sentryDetected = false;
   state.prismBeamDetected = false;
   state.tutorialDismissed = false;
+  prismAssemblies.forEach((assembly) => {
+    assembly.angle = 0;
+    assembly.previousAngle = 0;
+    assembly.angularVelocity = 0;
+    assembly.tension = 0;
+    assembly.snapped = false;
+    assembly.recoveryTime = 0;
+  });
   state.player.x = WORLD.width / 2;
   state.player.y = WORLD.height / 2;
 }
@@ -646,6 +704,8 @@ function update(dt) {
 
   updateSentryPatrols();
 
+  updateCableTension(dt);
+
   state.sentryDetected = isPlayerDetected();
   state.prismBeamDetected = prismStalks.some((stalk) => {
     const beam = getPrismBeam(stalk);
@@ -662,19 +722,27 @@ function update(dt) {
   const prismRotation = 1.2 * dt;
   if (keys.has("KeyQ")) {
     const assembly = prismAssemblies[0];
-    assembly.angle = clamp(assembly.angle - prismRotation, assembly.minAngle, assembly.maxAngle);
+    if (!assembly.snapped) {
+      assembly.angle = clamp(assembly.angle - prismRotation, assembly.minAngle, assembly.maxAngle);
+    }
   }
   if (keys.has("KeyE")) {
     const assembly = prismAssemblies[0];
-    assembly.angle = clamp(assembly.angle + prismRotation, assembly.minAngle, assembly.maxAngle);
+    if (!assembly.snapped) {
+      assembly.angle = clamp(assembly.angle + prismRotation, assembly.minAngle, assembly.maxAngle);
+    }
   }
   if (keys.has("KeyR")) {
     const assembly = prismAssemblies[1];
-    assembly.angle = clamp(assembly.angle - prismRotation, assembly.minAngle, assembly.maxAngle);
+    if (!assembly.snapped) {
+      assembly.angle = clamp(assembly.angle - prismRotation, assembly.minAngle, assembly.maxAngle);
+    }
   }
   if (keys.has("KeyT")) {
     const assembly = prismAssemblies[1];
-    assembly.angle = clamp(assembly.angle + prismRotation, assembly.minAngle, assembly.maxAngle);
+    if (!assembly.snapped) {
+      assembly.angle = clamp(assembly.angle + prismRotation, assembly.minAngle, assembly.maxAngle);
+    }
   }
 
   if (hasAny(keys, MOVE_KEYS.left)) dx -= 1;
@@ -886,6 +954,18 @@ function render() {
   ctx.fillStyle = "#b4dbe1";
   ctx.font = "14px monospace";
   ctx.fillText("A: Q/E  B: R/T  |  MOUSE DRAG", 16, 50);
+  prismAssemblies.forEach((assembly, index) => {
+    ctx.fillStyle = assembly.snapped
+      ? "#ff8068"
+      : assembly.tension > 70
+        ? "#ffb46f"
+        : "#86e5bd";
+    ctx.fillText(
+      `${assembly.name}: ${assembly.snapped ? `SNAPPED ${assembly.recoveryTime.toFixed(1)}s` : `CABLE ${Math.round(assembly.tension)}%`}`,
+      16,
+      116 + index * 18
+    );
+  });
   ctx.fillStyle = state.route === "upper" ? "#a5dce5" : "#e7b19d";
   ctx.fillText(`${state.route.toUpperCase()} ROUTE`, 16, 116);
   ctx.fillStyle = state.sentryDetected ? "#ff9a82" : "#86e5bd";
@@ -985,12 +1065,14 @@ canvas.addEventListener("pointermove", (event) => {
   if (draggingPrism) {
     const assemblyStalk = prismStalks.find((stalk) => stalk.assembly === selectedAssembly);
     const assembly = prismAssemblies[selectedAssembly];
-    const offset = position.x - assemblyStalk.x;
-    assembly.angle = clamp(
-      offset / Math.max(assemblyStalk.height, 1),
-      assembly.minAngle,
-      assembly.maxAngle
-    );
+    if (!assembly.snapped) {
+      const offset = position.x - assemblyStalk.x;
+      assembly.angle = clamp(
+        offset / Math.max(assemblyStalk.height, 1),
+        assembly.minAngle,
+        assembly.maxAngle
+      );
+    }
   }
 });
 
@@ -1003,11 +1085,13 @@ canvas.addEventListener("pointerdown", (event) => {
 
   const assemblyStalk = prismStalks.find((stalk) => stalk.assembly === selectedAssembly);
   const assembly = prismAssemblies[selectedAssembly];
-  assembly.angle = clamp(
-    (position.x - assemblyStalk.x) / Math.max(assemblyStalk.height, 1),
-    assembly.minAngle,
-    assembly.maxAngle
-  );
+  if (!assembly.snapped) {
+    assembly.angle = clamp(
+      (position.x - assemblyStalk.x) / Math.max(assemblyStalk.height, 1),
+      assembly.minAngle,
+      assembly.maxAngle
+    );
+  }
 });
 
 canvas.addEventListener("pointerup", (event) => {
