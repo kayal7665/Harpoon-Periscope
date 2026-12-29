@@ -43,6 +43,7 @@ let state = {
   lastTime: 0,
   sentryDetected: false,
   prismBeamDetected: false,
+  windTokensCollected: 0,
   route: "upper",
   tutorialDismissed: false,
   player: {
@@ -93,6 +94,25 @@ const upperHazards = [
 const lowerHazards = [
   { x: 300, y: 472, radius: 22, phase: 0.5, speed: 18, range: 46 },
   { x: 560, y: 452, radius: 20, phase: 2.2, speed: 22, range: 38 },
+];
+
+const windGust = {
+  period: 10,
+  activeDuration: 2.8,
+  strength: 74,
+  zones: [
+    { x: 112, y: 168, width: 174, height: 76, direction: 1 },
+    { x: 744, y: 208, width: 142, height: 72, direction: -1 },
+  ],
+};
+
+const windTokens = [
+  { x: 132, y: 154, radius: 7, baseX: 132, phase: 0.2, collected: false },
+  { x: 182, y: 154, radius: 7, baseX: 182, phase: 1.1, collected: false },
+  { x: 228, y: 154, radius: 7, baseX: 228, phase: 2.0, collected: false },
+  { x: 760, y: 194, radius: 7, baseX: 760, phase: 0.8, collected: false },
+  { x: 812, y: 194, radius: 7, baseX: 812, phase: 1.7, collected: false },
+  { x: 866, y: 194, radius: 7, baseX: 866, phase: 2.6, collected: false },
 ];
 
 const exitBeacon = {
@@ -304,6 +324,43 @@ function drawWinchTether(winch) {
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+function isWindGustActive() {
+  const cycle = state.elapsed % windGust.period;
+  return cycle >= 2 && cycle < 2 + windGust.activeDuration;
+}
+
+function updateWindTokens(dt) {
+  const gustActive = isWindGustActive();
+  windTokens.forEach((token) => {
+    if (token.collected) return;
+
+    if (gustActive) {
+      const zone = windGust.zones.find((candidate) =>
+        token.x >= candidate.x &&
+        token.x <= candidate.x + candidate.width &&
+        token.y >= candidate.y - 24 &&
+        token.y <= candidate.y + candidate.height
+      );
+      if (zone) {
+        token.x += zone.direction * windGust.strength * dt;
+      }
+    }
+
+    if (token.x < token.baseX - 18) token.x = token.baseX - 18;
+    if (token.x > token.baseX + 18) token.x = token.baseX + 18;
+    token.y += Math.sin(state.elapsed * 2.2 + token.phase) * 0.08;
+
+    if (
+      !token.collected &&
+      Math.hypot(token.x - state.player.x, token.y - state.player.y) <
+        token.radius + state.player.width * 0.42
+    ) {
+      token.collected = true;
+      state.windTokensCollected += 1;
+    }
+  });
 }
 
 function getSentryAngle(sentry) {
@@ -651,6 +708,54 @@ function drawSafeCorridors() {
   });
 }
 
+function drawWindGusts() {
+  const active = isWindGustActive();
+  if (!active) return;
+
+  windGust.zones.forEach((zone) => {
+    ctx.save();
+    ctx.strokeStyle = "rgba(225, 248, 245, 0.68)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    for (let y = zone.y - 8; y < zone.y + zone.height; y += 20) {
+      ctx.beginPath();
+      const offset = (state.elapsed * 70 * zone.direction) % 40;
+      for (let x = zone.x; x <= zone.x + zone.width; x += 24) {
+        const ribbonX = ((x + offset - zone.x + 40) % (zone.width + 40)) + zone.x - 20;
+        const wave = Math.sin(ribbonX * 0.05 + state.elapsed * 4) * 5;
+        if (x === zone.x) ctx.moveTo(ribbonX, y + wave);
+        else ctx.lineTo(ribbonX, y + wave);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+}
+
+function drawWindTokens() {
+  windTokens.forEach((token) => {
+    if (token.collected) return;
+    ctx.save();
+    ctx.translate(token.x, token.y);
+    ctx.rotate(state.elapsed * 2 + token.phase);
+    ctx.fillStyle = "#f6df8c";
+    ctx.shadowColor = "rgba(246, 223, 140, 0.85)";
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(0, -token.radius);
+    ctx.lineTo(token.radius, 0);
+    ctx.lineTo(0, token.radius);
+    ctx.lineTo(-token.radius, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#fff5bd";
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
 function hasAny(keysPressed, keySet) {
   for (const key of keySet) {
     if (keysPressed.has(key)) return true;
@@ -663,7 +768,12 @@ function setReady() {
   state.elapsed = 0;
   state.sentryDetected = false;
   state.prismBeamDetected = false;
+  state.windTokensCollected = 0;
   state.tutorialDismissed = false;
+  windTokens.forEach((token) => {
+    token.x = token.baseX;
+    token.collected = false;
+  });
   prismAssemblies.forEach((assembly) => {
     assembly.angle = 0;
     assembly.previousAngle = 0;
@@ -703,6 +813,7 @@ function update(dt) {
   let dy = 0;
 
   updateSentryPatrols();
+  updateWindTokens(dt);
 
   updateCableTension(dt);
 
@@ -934,6 +1045,8 @@ function render() {
     drawPlatform(platform);
   }
   drawSafeCorridors();
+  drawWindGusts();
+  drawWindTokens();
   drawSentryZones();
   drawRouteHazards();
   for (const winch of winches) {
@@ -954,6 +1067,19 @@ function render() {
   ctx.fillStyle = "#b4dbe1";
   ctx.font = "14px monospace";
   ctx.fillText("A: Q/E  B: R/T  |  MOUSE DRAG", 16, 50);
+  const gustActive = isWindGustActive();
+  const gustCycle = state.elapsed % windGust.period;
+  const nextGust = gustCycle < 2
+    ? Math.ceil(2 - gustCycle)
+    : Math.ceil(windGust.period - gustCycle + 2);
+  ctx.fillStyle = gustActive ? "#e6f7f3" : "#a8c8d0";
+  ctx.fillText(
+    gustActive ? "GUST ACTIVE" : `NEXT GUST ${nextGust}s`,
+    16,
+    158
+  );
+  ctx.fillStyle = "#f6df8c";
+  ctx.fillText(`WIND TOKENS ${state.windTokensCollected}/${windTokens.length}`, 16, 176);
   prismAssemblies.forEach((assembly, index) => {
     ctx.fillStyle = assembly.snapped
       ? "#ff8068"

@@ -16,6 +16,7 @@ Controls:
 - Upper route: drifting wind buoys and the upper-route sentry
 - Lower route: bouncing sea mines and the lower-route sentry
 - Four patrol patterns: horizontal crossing, vertical elevator, elliptical orbit, and diagonal sweep
+- Periodic wind gusts push lightweight tokens across the upper ledges
 - Animated winch cables connect each rotating mechanism to its prism assembly
 - Cables build tension at their rotation limits or during rapid input
 - Overstressed cables snap briefly, lock their assembly, and recover automatically
