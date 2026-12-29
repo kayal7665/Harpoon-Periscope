@@ -2,6 +2,8 @@
 
 Open `index.html` in a browser to run the canvas foundation.
 
+Level 1: Sky-Whale Dock starts at a safe lower dock and continues in Running mode.
+
 Controls:
 - Arrow keys or WASD: move
 - Enter or Space: start/restart

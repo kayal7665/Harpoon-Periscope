@@ -57,11 +57,13 @@ let state = {
   loseReason: "",
   transitionTime: 0,
   previousMode: "ready",
+  level: 1,
+  levelName: "Sky-Whale Dock",
   route: "upper",
   tutorialDismissed: false,
   player: {
-    x: WORLD.width / 2,
-    y: WORLD.height / 2,
+    x: 480,
+    y: 500,
     width: 36,
     height: 36,
     speed: 240,
@@ -1153,11 +1155,12 @@ function setReady() {
     assembly.recoveryTime = 0;
     assembly.precisionLock = false;
   });
-  state.player.x = WORLD.width / 2;
-  state.player.y = WORLD.height / 2;
+  state.player.x = 480;
+  state.player.y = 500;
 }
 
 function startGame() {
+  if (state.mode === GAME_STATE.RUNNING) return;
   if (
     state.mode === GAME_STATE.READY ||
     state.mode === GAME_STATE.GAME_OVER ||
@@ -1290,7 +1293,10 @@ function update(dt) {
   if (
     sentries
       .filter((sentry) => sentry.route === state.route)
-      .some((sentry) => circlesCollide(playerCircle, sentry, 2)) ||
+      .some((sentry) =>
+        Math.hypot(playerCircle.x - sentry.x, playerCircle.y - sentry.y) <
+        playerCircle.radius + sentry.patrolWidth + 2
+      ) ||
     activeHazards.some((hazard) => circlesCollide(playerCircle, hazard, 0))
   ) {
     endChallenge("SENTRY OR HAZARD CONTACT");
@@ -1422,7 +1428,7 @@ function drawOverlay(title, subtitle) {
 function drawHudFrame() {
   ctx.save();
   ctx.fillStyle = "rgba(8, 17, 31, 0.72)";
-  roundedRect(ctx, 8, 8, 230, 218, 8);
+  roundedRect(ctx, 8, 8, 230, 244, 8);
   ctx.fill();
   ctx.strokeStyle = "rgba(101, 197, 216, 0.38)";
   ctx.lineWidth = 1;
@@ -1435,6 +1441,9 @@ function drawHudFrame() {
   const targetsSet = periscopeTargets.filter((target) => target.active).length;
   ctx.fillStyle = "#86e5bd";
   ctx.fillRect(16, 216, 214 * (targetsSet / periscopeTargets.length), 4);
+  ctx.fillStyle = "#f2c94c";
+  ctx.font = "700 12px monospace";
+  ctx.fillText("LEVEL 1 - SKY-WHALE DOCK", 16, 236);
   ctx.restore();
 }
 
@@ -1480,6 +1489,8 @@ function drawTutorial() {
   ctx.fillText("ROTATE  A: Q/E  B: R/T", panelX + 22, panelY + 50);
   ctx.fillText("Escort every token, align targets, then exit.", panelX + 22, panelY + 72);
   ctx.fillText("SHIELD  F", panelX + 22, panelY + 92);
+  ctx.fillStyle = "#f2c94c";
+  ctx.fillText("LEVEL 1  -  SKY-WHALE DOCK", panelX + 22, panelY - 12);
 }
 
 function drawExitBeacon() {
