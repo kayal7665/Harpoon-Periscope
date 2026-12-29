@@ -30,6 +30,8 @@ const CONTROLLED_KEYS = new Set([
   "Enter",
   "Space",
   "KeyP",
+  "KeyQ",
+  "KeyE",
 ]);
 
 let state = {
@@ -59,10 +61,14 @@ const winches = [
 ];
 
 const prismStalks = [
-  { x: 336, y: 292, height: 62, phase: 0.1 },
-  { x: 532, y: 418, height: 48, phase: 1.2 },
-  { x: 798, y: 206, height: 74, phase: 2.1 },
+  { x: 336, y: 292, height: 62, phase: 0.1, angle: 0 },
+  { x: 532, y: 418, height: 48, phase: 1.2, angle: 0 },
+  { x: 798, y: 206, height: 74, phase: 2.1, angle: 0 },
 ];
+
+let selectedPrism = 0;
+let draggingPrism = false;
+const pointer = { x: 0, y: 0, inside: false };
 
 function roundedRect(context, x, y, width, height, radius) {
   const r = Math.min(radius, width / 2, height / 2);
@@ -195,12 +201,22 @@ function drawPlatform(platform) {
     ctx.restore();
   }
 
-  function drawPrismStalk(stalk) {
+  function drawPrismStalk(stalk, index) {
     const sway = Math.sin(state.elapsed * 0.9 + stalk.phase) * 3;
     const baseY = stalk.y;
 
     ctx.save();
     ctx.translate(stalk.x + sway, baseY);
+    ctx.rotate(stalk.angle);
+    if (index === selectedPrism) {
+      ctx.strokeStyle = "rgba(242, 201, 76, 0.9)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(0, -stalk.height + 12, 24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     ctx.fillStyle = "#4f7f86";
     ctx.beginPath();
     ctx.moveTo(-7, 0);
@@ -290,6 +306,22 @@ function update(dt) {
   const player = state.player;
   let dx = 0;
   let dy = 0;
+
+  const prismRotation = 1.2 * dt;
+  if (keys.has("KeyQ")) {
+    prismStalks[selectedPrism].angle = clamp(
+      prismStalks[selectedPrism].angle - prismRotation,
+      -0.75,
+      0.75
+    );
+  }
+  if (keys.has("KeyE")) {
+    prismStalks[selectedPrism].angle = clamp(
+      prismStalks[selectedPrism].angle + prismRotation,
+      -0.75,
+      0.75
+    );
+  }
 
   if (hasAny(keys, MOVE_KEYS.left)) dx -= 1;
   if (hasAny(keys, MOVE_KEYS.right)) dx += 1;
@@ -390,8 +422,8 @@ function render() {
   for (const winch of winches) {
     drawWinchTether(winch);
   }
-  for (const stalk of prismStalks) {
-    drawPrismStalk(stalk);
+  for (let index = 0; index < prismStalks.length; index++) {
+    drawPrismStalk(prismStalks[index], index);
   }
   drawPlayer();
 
@@ -399,6 +431,9 @@ function render() {
   ctx.font = "16px monospace";
   ctx.textAlign = "left";
   ctx.fillText(`TIME ${state.elapsed.toFixed(1)}s`, 16, 28);
+  ctx.fillStyle = "#b4dbe1";
+  ctx.font = "14px monospace";
+  ctx.fillText("PRISM: Q / E  |  MOUSE DRAG", 16, 50);
 
   if (state.mode === GAME_STATE.READY) {
     drawOverlay("HARPOON PERISCOPE", "Press Enter or Space to start");
@@ -445,6 +480,73 @@ window.addEventListener("keydown", (event) => {
 
 window.addEventListener("keyup", (event) => {
   keys.delete(event.code);
+});
+
+function canvasPointerPosition(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (event.clientX - rect.left) * (canvas.width / rect.width),
+    y: (event.clientY - rect.top) * (canvas.height / rect.height),
+  };
+}
+
+function selectNearestPrism(x, y) {
+  let nearestIndex = selectedPrism;
+  let nearestDistance = Infinity;
+
+  prismStalks.forEach((stalk, index) => {
+    const topY = stalk.y - stalk.height;
+    const distance = Math.hypot(x - stalk.x, y - topY);
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      nearestIndex = index;
+    }
+  });
+
+  if (nearestDistance < 110) {
+    selectedPrism = nearestIndex;
+  }
+}
+
+canvas.addEventListener("pointermove", (event) => {
+  const position = canvasPointerPosition(event);
+  pointer.x = position.x;
+  pointer.y = position.y;
+  pointer.inside = true;
+  selectNearestPrism(position.x, position.y);
+
+  if (draggingPrism) {
+    const stalk = prismStalks[selectedPrism];
+    const offset = position.x - stalk.x;
+    stalk.angle = clamp(offset / Math.max(stalk.height, 1), -0.75, 0.75);
+  }
+});
+
+canvas.addEventListener("pointerdown", (event) => {
+  const position = canvasPointerPosition(event);
+  selectNearestPrism(position.x, position.y);
+  pointer.inside = true;
+  draggingPrism = true;
+  canvas.setPointerCapture(event.pointerId);
+
+  const stalk = prismStalks[selectedPrism];
+  stalk.angle = clamp(
+    (position.x - stalk.x) / Math.max(stalk.height, 1),
+    -0.75,
+    0.75
+  );
+});
+
+canvas.addEventListener("pointerup", (event) => {
+  draggingPrism = false;
+  if (canvas.hasPointerCapture(event.pointerId)) {
+    canvas.releasePointerCapture(event.pointerId);
+  }
+});
+
+canvas.addEventListener("pointerleave", () => {
+  pointer.inside = false;
+  draggingPrism = false;
 });
 
 window.addEventListener("blur", () => {

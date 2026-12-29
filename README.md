@@ -6,3 +6,5 @@ Controls:
 - Arrow keys or WASD: move
 - Enter or Space: start/restart
 - P: pause/resume
+- Q / E: rotate the selected prism stalk
+- Mouse drag: select and aim a nearby prism stalk
