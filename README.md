@@ -17,6 +17,8 @@ Controls:
 - Lower route: bouncing sea mines and the lower-route sentry
 - Four patrol patterns: horizontal crossing, vertical elevator, elliptical orbit, and diagonal sweep
 - Periodic wind gusts push lightweight tokens across the upper ledges
+- Tokens stay constrained to their ledges and can be collected during gust movement
+- Falling debris can be absorbed by activating the timed F-key shield
 - Animated winch cables connect each rotating mechanism to its prism assembly
 - Cables build tension at their rotation limits or during rapid input
 - Overstressed cables snap briefly, lock their assembly, and recover automatically

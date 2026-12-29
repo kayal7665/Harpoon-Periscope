@@ -35,6 +35,7 @@ const CONTROLLED_KEYS = new Set([
   "KeyE",
   "KeyR",
   "KeyT",
+  "KeyF",
 ]);
 
 let state = {
@@ -44,6 +45,10 @@ let state = {
   sentryDetected: false,
   prismBeamDetected: false,
   windTokensCollected: 0,
+  shieldActive: false,
+  shieldTime: 0,
+  shieldCooldown: 0,
+  shieldHits: 0,
   route: "upper",
   tutorialDismissed: false,
   player: {
@@ -107,12 +112,18 @@ const windGust = {
 };
 
 const windTokens = [
-  { x: 132, y: 154, radius: 7, baseX: 132, phase: 0.2, collected: false },
-  { x: 182, y: 154, radius: 7, baseX: 182, phase: 1.1, collected: false },
-  { x: 228, y: 154, radius: 7, baseX: 228, phase: 2.0, collected: false },
-  { x: 760, y: 194, radius: 7, baseX: 760, phase: 0.8, collected: false },
-  { x: 812, y: 194, radius: 7, baseX: 812, phase: 1.7, collected: false },
-  { x: 866, y: 194, radius: 7, baseX: 866, phase: 2.6, collected: false },
+  { x: 132, y: 154, radius: 7, baseX: 132, ledgeIndex: 4, phase: 0.2, collected: false },
+  { x: 182, y: 154, radius: 7, baseX: 182, ledgeIndex: 4, phase: 1.1, collected: false },
+  { x: 228, y: 154, radius: 7, baseX: 228, ledgeIndex: 4, phase: 2.0, collected: false },
+  { x: 760, y: 194, radius: 7, baseX: 760, ledgeIndex: 3, phase: 0.8, collected: false },
+  { x: 812, y: 194, radius: 7, baseX: 812, ledgeIndex: 3, phase: 1.7, collected: false },
+  { x: 866, y: 194, radius: 7, baseX: 866, ledgeIndex: 3, phase: 2.6, collected: false },
+];
+
+const fallingHazards = [
+  { x: 270, y: -30, baseX: 270, radius: 12, speed: 82, phase: 0.2, drift: 32, hit: false },
+  { x: 610, y: -30, baseX: 610, radius: 14, speed: 72, phase: 2.4, drift: 46, hit: false },
+  { x: 790, y: -30, baseX: 790, radius: 11, speed: 92, phase: 4.8, drift: 28, hit: false },
 ];
 
 const exitBeacon = {
@@ -331,10 +342,28 @@ function isWindGustActive() {
   return cycle >= 2 && cycle < 2 + windGust.activeDuration;
 }
 
+function getPlayerLedge(player) {
+  return platforms.find((platform) => {
+    const bob = Math.sin(state.elapsed * 0.8 + platform.x * 0.01) * 2;
+    const top = platform.y + bob;
+    const feet = player.y + player.height / 2;
+    return (
+      player.x + player.width / 2 > platform.x &&
+      player.x - player.width / 2 < platform.x + platform.width &&
+      feet >= top - 5 &&
+      feet <= top + 12
+    );
+  });
+}
+
 function updateWindTokens(dt) {
   const gustActive = isWindGustActive();
   windTokens.forEach((token) => {
     if (token.collected) return;
+    const ledge = platforms[token.ledgeIndex];
+    const ledgeBob = Math.sin(state.elapsed * 0.8 + ledge.x * 0.01) * 2;
+    const ledgeTop = ledge.y + ledgeBob;
+    token.y = ledgeTop - 12 + Math.sin(state.elapsed * 2.2 + token.phase) * 2;
 
     if (gustActive) {
       const zone = windGust.zones.find((candidate) =>
@@ -348,9 +377,9 @@ function updateWindTokens(dt) {
       }
     }
 
-    if (token.x < token.baseX - 18) token.x = token.baseX - 18;
-    if (token.x > token.baseX + 18) token.x = token.baseX + 18;
-    token.y += Math.sin(state.elapsed * 2.2 + token.phase) * 0.08;
+      const ledgeLeft = ledge.x + token.radius;
+      const ledgeRight = ledge.x + ledge.width - token.radius;
+      token.x = clamp(token.x, ledgeLeft, ledgeRight);
 
     if (
       !token.collected &&
@@ -454,6 +483,40 @@ function getPrismTop(stalk) {
     x: stalk.x + sway,
     y: stalk.y - stalk.height,
   };
+}
+
+function updateFallingHazards(dt) {
+  fallingHazards.forEach((hazard) => {
+    const cycleLength = WORLD.height + 90;
+    const travel = (state.elapsed * hazard.speed + hazard.phase * 150) % cycleLength;
+    hazard.y = travel - 40;
+    hazard.x = hazard.baseX + Math.sin(state.elapsed * 1.1 + hazard.phase) * hazard.drift;
+    hazard.hit = false;
+  });
+}
+
+function updateProtection(dt) {
+  if (state.shieldCooldown > 0) {
+    state.shieldCooldown = Math.max(0, state.shieldCooldown - dt);
+  }
+  if (state.shieldActive) {
+    state.shieldTime -= dt;
+    if (state.shieldTime <= 0) {
+      state.shieldActive = false;
+      state.shieldCooldown = 8;
+    }
+  }
+}
+
+function activateShield() {
+  if (
+    state.mode === GAME_STATE.RUNNING &&
+    !state.shieldActive &&
+    state.shieldCooldown <= 0
+  ) {
+    state.shieldActive = true;
+    state.shieldTime = 3;
+  }
 }
 
 function updateCableTension(dt) {
@@ -756,6 +819,47 @@ function drawWindTokens() {
   });
 }
 
+function drawFallingHazards() {
+  fallingHazards.forEach((hazard) => {
+    ctx.save();
+    ctx.translate(hazard.x, hazard.y);
+    ctx.rotate(state.elapsed * 3 + hazard.phase);
+    ctx.fillStyle = hazard.hit ? "#86e5bd" : "#d86658";
+    ctx.strokeStyle = "#f3b0a3";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -hazard.radius);
+    ctx.lineTo(hazard.radius, -hazard.radius * 0.25);
+    ctx.lineTo(hazard.radius * 0.55, hazard.radius);
+    ctx.lineTo(-hazard.radius * 0.55, hazard.radius);
+    ctx.lineTo(-hazard.radius, -hazard.radius * 0.25);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
+function drawPlayerShield() {
+  if (!state.shieldActive) return;
+  ctx.save();
+  ctx.strokeStyle = "rgba(137, 229, 211, 0.95)";
+  ctx.fillStyle = "rgba(137, 229, 211, 0.12)";
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 5]);
+  ctx.beginPath();
+  ctx.arc(
+    state.player.x,
+    state.player.y,
+    state.player.width * 0.82,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 function hasAny(keysPressed, keySet) {
   for (const key of keySet) {
     if (keysPressed.has(key)) return true;
@@ -769,6 +873,10 @@ function setReady() {
   state.sentryDetected = false;
   state.prismBeamDetected = false;
   state.windTokensCollected = 0;
+  state.shieldActive = false;
+  state.shieldTime = 0;
+  state.shieldCooldown = 0;
+  state.shieldHits = 0;
   state.tutorialDismissed = false;
   windTokens.forEach((token) => {
     token.x = token.baseX;
@@ -814,6 +922,8 @@ function update(dt) {
 
   updateSentryPatrols();
   updateWindTokens(dt);
+  updateFallingHazards(dt);
+  updateProtection(dt);
 
   updateCableTension(dt);
 
@@ -907,6 +1017,18 @@ function update(dt) {
     state.mode = GAME_STATE.GAME_OVER;
   }
 
+  fallingHazards.forEach((hazard) => {
+    if (!circlesCollide(playerCircle, hazard, 0)) return;
+    if (state.shieldActive) {
+      if (!hazard.hit) {
+        hazard.hit = true;
+        state.shieldHits += 1;
+      }
+    } else {
+      state.mode = GAME_STATE.GAME_OVER;
+    }
+  });
+
   if (circlesCollide(playerCircle, exitBeacon, 8)) {
     state.mode = GAME_STATE.COMPLETE;
   }
@@ -991,7 +1113,7 @@ function drawTutorial() {
   const panelX = WORLD.width / 2 - 210;
   const panelY = WORLD.height / 2 + 78;
   ctx.fillStyle = "rgba(8, 17, 31, 0.88)";
-  roundedRect(ctx, panelX, panelY, 420, 82, 10);
+  roundedRect(ctx, panelX, panelY, 420, 96, 10);
   ctx.fill();
   ctx.strokeStyle = "rgba(101, 197, 216, 0.65)";
   ctx.lineWidth = 1;
@@ -1003,6 +1125,7 @@ function drawTutorial() {
   ctx.fillText("MOVE  WASD / ARROWS", panelX + 22, panelY + 28);
   ctx.fillText("ROTATE  A: Q/E  B: R/T", panelX + 22, panelY + 50);
   ctx.fillText("Dodge red sentries. Reach the gold beacon.", panelX + 22, panelY + 72);
+  ctx.fillText("SHIELD  F", panelX + 22, panelY + 92);
 }
 
 function drawExitBeacon() {
@@ -1047,6 +1170,7 @@ function render() {
   drawSafeCorridors();
   drawWindGusts();
   drawWindTokens();
+  drawFallingHazards();
   drawSentryZones();
   drawRouteHazards();
   for (const winch of winches) {
@@ -1059,6 +1183,7 @@ function render() {
     drawPrismStalk(prismStalks[index], index);
   }
   drawPlayer();
+  drawPlayerShield();
 
   ctx.fillStyle = "#dff8ff";
   ctx.font = "16px monospace";
@@ -1080,6 +1205,19 @@ function render() {
   );
   ctx.fillStyle = "#f6df8c";
   ctx.fillText(`WIND TOKENS ${state.windTokensCollected}/${windTokens.length}`, 16, 176);
+  const ledge = getPlayerLedge(state.player);
+  ctx.fillStyle = ledge ? "#dff4ed" : "#9ab5bd";
+  ctx.fillText(ledge ? "LEDGE CONTACT" : "AIRBORNE", 16, 194);
+  if (state.shieldActive) {
+    ctx.fillStyle = "#86e5d3";
+    ctx.fillText(`SHIELD ${state.shieldTime.toFixed(1)}s`, 16, 212);
+  } else if (state.shieldCooldown > 0) {
+    ctx.fillStyle = "#f3b0a3";
+    ctx.fillText(`SHIELD READY ${state.shieldCooldown.toFixed(1)}s`, 16, 212);
+  } else {
+    ctx.fillStyle = "#86e5d3";
+    ctx.fillText("SHIELD READY [F]", 16, 212);
+  }
   prismAssemblies.forEach((assembly, index) => {
     ctx.fillStyle = assembly.snapped
       ? "#ff8068"
@@ -1148,6 +1286,9 @@ window.addEventListener("keydown", (event) => {
 
   if (event.code === "KeyP") {
     togglePause();
+  }
+  if (event.code === "KeyF") {
+    activateShield();
   }
 });
 
